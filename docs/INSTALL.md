@@ -1,142 +1,91 @@
 # 安装说明
 
-## 目录隔离原则
+## 一条龙安装（Ubuntu / Debian + Apache）
 
-安装器严格按以下方式部署：
+安装器会自动安装 Apache、PHP、Python venv、Certbot 等依赖，并配置独立 Apache VirtualHost。网站根目录只存放公开节点订阅文件；后台 PHP、API、业务代码、Python 转换器、虚拟环境、配置和备份均位于网站根目录之外。
 
-| 内容 | 位置 | 是否可通过 HTTP 直接下载 |
-|---|---|---|
-| 节点订阅文件 | 网站根目录内自定义子目录 | **是，公开订阅** |
-| PHP 前端入口/API | `/opt/my-nodes-manager/public/` | 否，必须由 Web Server 映射并交给 PHP 执行 |
-| PHP 业务代码 | `/opt/my-nodes-manager/app/` | 否 |
-| Python 转换器 | `/opt/my-nodes-manager/python/` | 否 |
-| Python 虚拟环境及依赖 | `/opt/my-nodes-manager/venv/` | 否 |
-| 配置 | `/etc/my-nodes-manager/` | 否 |
-| 备份及写锁 | `/var/backups/my-nodes-manager/` | 否 |
+执行：
 
-**网站 DocumentRoot 内不会安装 PHP、Python、配置、依赖或备份，也不会创建管理后台目录。** 管理后台 URL 只是 Web Server 的映射路径，不是网站根目录中的真实目录。
+    git clone https://github.com/samkolau/My-Nodes-Manager.git
+    cd My-Nodes-Manager
+    sudo bash install.sh
 
-## 环境要求
+安装时选择访问方式：
 
-- Ubuntu / Debian
-- Apache 或 Nginx
-- PHP 8.1+（CLI 与 Web SAPI 均可用），启用 Session、JSON、proc_open
-- Python 3.10+、venv
-- 建议 HTTPS
+- 域名 + HTTPS：输入域名和端口（默认 6661）。域名 A 记录必须指向本机公网 IPv4，公网 TCP 80 必须可达。安装器检测并复用有效的 Let's Encrypt 证书；找不到时先识别 Apache 已有 ACME challenge Alias，再使用对应 Webroot 申请；没有自定义 Alias 时创建项目专用 Webroot Alias。也可以手动指定已有证书和私钥。
+- 公网 IPv4 + HTTP：无域名时使用，自动检测公网 IPv4 并配置所选端口。IP 模式默认不申请证书。
 
-安装依赖示例：
+后台只需访问域名/IP 根地址，例如：
 
-```bash
-sudo apt update
-sudo apt install -y git apache2 php php-cli php-fpm php-mbstring python3 python3-venv
-```
+    https://nodes.example.com:6661/
+    http://203.0.113.10:6661/
 
-如果使用 Nginx，不需要安装 Apache；确保 PHP-FPM 已正确配置。
+随机内部路由保存在 /etc/my-nodes-manager/config.json，只供 Apache 内部映射使用，不会要求用户记忆，也不会显示在浏览器地址栏。
 
-## 安装
+## 安装参数
 
-```bash
-git clone https://github.com/samkolau/My-Nodes-Manager.git
-cd My-Nodes-Manager
-sudo bash install.sh
-```
+安装器还会询问：
 
-安装器会询问：
-- 网站根目录（例如 `/var/www/html`）
-- 管理后台 URL 路径名（例如 `nodes-admin-10086`，只决定访问 URL）
-- 节点文件相对目录（例如 `nodes10086`）
-- 节点文件名（例如 `nodes`）
+- 网站根目录（默认 /var/www/html）
+- 节点文件相对目录（默认 nodes，可使用多级子目录）
+- 节点文件名（默认 nodes）
 - 管理员用户名和密码
 
-例如节点目录填写 `nodes10086`，文件名填写 `nodes`，公开订阅地址就是：
+节点订阅地址示例：
 
-```
-https://你的域名/nodes10086/nodes
-```
+    https://nodes.example.com:6661/nodes/nodes
 
-管理后台 URL 例如：
+订阅文件公开可读，以便 Padavan 等设备免登录拉取；其中可能包含 UUID、密码等凭据，请妥善保管订阅 URL。
 
-```
-https://你的域名/nodes-admin-10086/
-```
+## 证书策略
 
-相对目录支持多级子目录，例如 `nodes/samko/1`，安装器会自动创建目录。注意不要让节点目录与管理后台 URL 路径重叠：例如管理后台映射为 `/samko/` 时，节点目录填写 `samko/nodes/1` 会被 Apache 的宽泛 `Alias /samko/` 优先映射到后台程序目录，导致订阅文件无法按预期访问。此时建议使用 `nodes/samko/1`；若必须使用 `samko/nodes/1`，需要在 Apache 中先为该订阅路径配置更具体的 Alias，再配置后台 Alias。
+1. 自动扫描 /etc/letsencrypt/live/ 下的证书，按 SAN 域名匹配，并检查有效期及证书/私钥是否匹配。
+2. 如果没有可复用的 Let's Encrypt 证书，可指定其他来源的证书链和私钥。
+3. 如果仍未提供证书，安装器使用 Certbot Webroot 申请证书。
+4. Apache 中已存在 /.well-known/acme-challenge/ Alias 时，安装器尝试沿用该 Alias 对应的 Webroot；否则创建 /var/lib/my-nodes-manager-acme 专用验证目录和 Apache Alias。
+5. 域名模式配置 HTTP 到 HTTPS 跳转；ACME challenge 路径除外。Certbot 续期依赖公网 TCP 80 持续可达。
 
-## Web Server 映射配置
+若服务器使用了非常规 ACME 配置（例如 Alias 写在仅对某个旧 VirtualHost 生效的上下文中），自动识别可能无法判断其作用范围。此时可先检查 Apache 的 Alias 配置，或在安装器询问时提供现有证书路径。
 
-安装器不会擅自修改现有虚拟主机。请按实际 PHP 版本和 PHP-FPM socket 选择一种配置。
+## 防火墙与云安全组
 
-### Nginx + PHP-FPM
+安装器会在 UFW 已启用时添加所需端口规则。Oracle Cloud 安全列表/网络安全组、腾讯云安全组等云侧规则无法由通用安装器可靠修改，需在云控制台放行：
 
-将以下 location 加入对应的 HTTPS server 块。把 PHP-FPM socket 按服务器实际版本调整（例如 `/run/php/php8.2-fpm.sock`），并把管理 URL 改成安装时输入的路径：
+- 所选 Web 端口 TCP
+- 域名模式额外放行 TCP 80（签发及续期证书）
 
-```nginx
-location = /nodes-admin-10086 {
-    return 301 /nodes-admin-10086/;
-}
-location /nodes-admin-10086/ {
-    alias /opt/my-nodes-manager/public/;
-    index index.php;
-    try_files $uri $uri/ /nodes-admin-10086/index.php?$query_string;
-}
-location = /nodes-admin-10086/index.php {
-    include fastcgi_params;
-    fastcgi_param SCRIPT_FILENAME /opt/my-nodes-manager/public/index.php;
-    fastcgi_pass unix:/run/php/php8.2-fpm.sock;
-}
-location = /nodes-admin-10086/api.php {
-    include fastcgi_params;
-    fastcgi_param SCRIPT_FILENAME /opt/my-nodes-manager/public/api.php;
-    fastcgi_pass unix:/run/php/php8.2-fpm.sock;
-}
-location ~ ^/nodes-admin-10086/.*\.php$ {
-    return 404;
-}
-autoindex off;
-```
+## 目录布局与安全
 
-### Apache
+| 内容 | 位置 |
+|---|---|
+| 公开节点订阅文件 | 网站根目录下自定义目录 |
+| PHP 前端和 API | /opt/my-nodes-manager/public/ |
+| PHP 业务代码 | /opt/my-nodes-manager/app/ |
+| Python 转换器 | /opt/my-nodes-manager/python/ |
+| Python 虚拟环境 | /opt/my-nodes-manager/venv/ |
+| 配置 | /etc/my-nodes-manager/config.json |
+| 备份及写锁 | /var/backups/my-nodes-manager/ |
+| Apache VirtualHost | /etc/apache2/sites-available/my-nodes-manager.conf |
 
-启用 `mod_alias` 和 PHP 处理模块（mod_php 或 PHP-FPM 配置）。在对应 VirtualHost 中添加 Alias，将管理 URL 映射到网站根目录外：
-
-```apache
-RedirectMatch 301 ^/nodes-admin-10086$ /nodes-admin-10086/
-Alias /nodes-admin-10086/ /opt/my-nodes-manager/public/
-<Directory /opt/my-nodes-manager/public/>
-    Options -Indexes
-    AllowOverride None
-    Require all granted
-</Directory>
-```
-
-Apache 必须已配置 PHP 文件处理器，使 Alias 目标中的 `index.php` 和 `api.php` 由 PHP 执行，不能作为源码下载。若使用 PHP-FPM，请在 VirtualHost 中为该 Alias 目录配置对应的 proxy_fcgi handler。完成后检查配置并重载服务。
+Apache 使用内部重写将根地址映射到后台入口；API 通过独立 Alias 映射。内部随机 ID 不会成为公开访问地址。
 
 ## 安装后检查
 
-确认网站根目录内只有节点订阅目录由本项目创建：
+    apache2ctl configtest
+    systemctl status apache2 --no-pager
+    curl -kI https://你的域名:6661/
+    cat /etc/my-nodes-manager/config.json
+    ls -l /var/www/html/nodes/nodes
 
-```bash
-find /var/www/html -maxdepth 2 -type f -printf '%p\n'
-```
+域名模式可检查 Certbot 续期定时器：
 
-确认程序和依赖均在网站根目录之外：
+    systemctl status certbot.timer --no-pager
+    certbot renew --dry-run
 
-```bash
-sudo ls -la /opt/my-nodes-manager/
-sudo ls -la /etc/my-nodes-manager/
-sudo ls -la /var/backups/my-nodes-manager/
-```
+## 限制和注意事项
 
-确认节点 URL 可下载，而管理后台 URL 先显示登录页。不要尝试通过 URL 访问 `/opt`、`/etc` 或备份路径；这些目录没有映射到 Web。
-
-## 修改节点下载路径
-
-可在管理后台修改目录和文件名；程序会先备份旧文件，再迁移并更新配置。也可通过 SSH 修改：
-
-`/etc/my-nodes-manager/config.json` 中的 `nodes_relative_dir` 和 `nodes_filename`。
-
-SSH 修改时，请先创建目标目录并授予 Web 运行用户写权限。不要只修改旧版本遗留的 `nodes_absolute_path` 字段（新版本不再使用该字段）。
-
-## 说明
-
-节点文件为了 Padavan 自动更新而免登录公开下载，其中包含 UUID、密码等节点凭据。任何知道订阅 URL 的人都能读取，请使用 HTTPS 并妥善保管地址。
+- 当前一条龙安装器面向 Ubuntu/Debian + Apache + mod_php；不会自动改造现有 Nginx 站点。
+- 安装器检测到程序目录、配置文件或项目 Apache VirtualHost 已存在时会拒绝覆盖，避免破坏已有安装。
+- 不会自动修改云厂商安全组。
+- IP 模式使用 HTTP；需要 HTTPS 时应配置域名。
+- 不要把网站根目录设置为 /opt/my-nodes-manager 或 /etc/my-nodes-manager。
