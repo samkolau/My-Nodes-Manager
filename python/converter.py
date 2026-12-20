@@ -111,6 +111,25 @@ def parse_link(raw):
                 "sni": q.get("sni", [u.hostname])[0], "skip-cert-verify": q.get("allowInsecure", ["0"])[0] == "1"}
     raise ValueError("暂不支持的分享链接协议：" + (scheme or "未知"))
 
+def dump_proxies_yaml(nodes):
+    """Serialize proxies with exactly one flow-style mapping per output line."""
+    if not isinstance(nodes, list):
+        raise ValueError("nodes 必须是列表")
+    lines = ["proxies:"]
+    for node in nodes:
+        if not isinstance(node, dict):
+            raise ValueError("每个节点必须是对象")
+        inline = yaml.safe_dump(
+            node,
+            allow_unicode=True,
+            sort_keys=False,
+            default_flow_style=True,
+            width=1000000,
+        ).strip()
+        lines.append("  - " + inline)
+    return "\n".join(lines) + "\n"
+
+
 def main():
     req = json.load(sys.stdin)
     action = req.get("action")
@@ -142,22 +161,7 @@ def main():
                 raise ValueError(f"第 {index} 个节点端口超出范围")
         print(json.dumps({"nodes": nodes}, ensure_ascii=False))
     elif action == "dump":
-        nodes = req.get("nodes", [])
-        if not isinstance(nodes, list):
-            raise ValueError("nodes 必须是列表")
-        lines = ["proxies:"]
-        for node in nodes:
-            if not isinstance(node, dict):
-                raise ValueError("每个节点必须是对象")
-            inline = yaml.safe_dump(
-                node,
-                allow_unicode=True,
-                sort_keys=False,
-                default_flow_style=True,
-                width=1000000,
-            ).strip()
-            lines.append("  - " + inline)
-        output = "\\n".join(lines) + "\\n"
+        output = dump_proxies_yaml(req.get("nodes", []))
         print(json.dumps({"yaml": output}, ensure_ascii=False))
     else:
         raise ValueError("未知操作")
