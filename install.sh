@@ -4,6 +4,7 @@ set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo "请使用 sudo bash install.sh 运行"; exit 1; }
 
 APP_DIR="/var/www/html/my-nodes-manager"
+CODE_DIR="/opt/my-nodes-manager"
 CONFIG_DIR="/etc/my-nodes-manager"
 CONFIG_FILE="$CONFIG_DIR/config.json"
 
@@ -33,7 +34,7 @@ valid_rel "$APP_WEB_DIR" && valid_rel "$NODE_DIR" && [[ "$NODE_FILE" =~ ^[A-Za-z
 
 APP_DIR="$WEB_ROOT/$APP_WEB_DIR"
 NODE_PATH="$WEB_ROOT/$NODE_DIR/$NODE_FILE"
-mkdir -p "$APP_DIR" "$WEB_ROOT/$NODE_DIR" "$CONFIG_DIR" "$(dirname "$NODE_PATH")"
+mkdir -p "$APP_DIR" "$CODE_DIR" "$WEB_ROOT/$NODE_DIR" "$CONFIG_DIR" "$(dirname "$NODE_PATH")"
 [[ ! -e "$NODE_PATH" ]] || { echo "目标节点文件已存在，安装中止以免覆盖：$NODE_PATH"; exit 1; }
 
 echo "正在安装 Python 依赖..."
@@ -41,8 +42,11 @@ python3 -m venv "$CONFIG_DIR/venv"
 "$CONFIG_DIR/venv/bin/pip" install --disable-pip-version-check -r "$(dirname "$0")/requirements.txt"
 
 cp -a "$(dirname "$0")/public/." "$APP_DIR/"
-cp -a "$(dirname "$0")/app" "$APP_DIR/"
-cp -a "$(dirname "$0")/python" "$APP_DIR/"
+cp -a "$(dirname "$0")/app" "$CODE_DIR/"
+cp -a "$(dirname "$0")/python" "$CODE_DIR/"
+chown -R root:root "$CODE_DIR"
+find "$CODE_DIR" -type d -exec chmod 0755 {} \\\;
+find "$CODE_DIR" -type f -exec chmod 0644 {} \\\;
 install -m 0644 "$(dirname "$0")/requirements.txt" "$APP_DIR/requirements.txt"
 printf 'proxies: []\n' > "$NODE_PATH"
 
@@ -67,6 +71,7 @@ with open("/etc/my-nodes-manager/config.json", "w") as f:
     json.dump(cfg, f, ensure_ascii=False, indent=2)
     f.write("\n")
 PY
+chown root:"$WEB_USER" "$CONFIG_DIR"
 chmod 0750 "$CONFIG_DIR"
 chmod 0640 "$CONFIG_FILE"
 chmod 0640 "$NODE_PATH"
@@ -82,5 +87,6 @@ chmod 0660 "$NODE_PATH"
 echo
 echo "安装完成。管理地址：/$APP_WEB_DIR/"
 echo "节点下载地址：/$NODE_DIR/$NODE_FILE"
+echo "内部程序：$CODE_DIR（不在网站根目录内）"
 echo "配置文件：$CONFIG_FILE"
 echo "请为 Apache/Nginx 配置 HTTPS。节点下载文件是公开的，任何获得 URL 的人均可读取。"
