@@ -41,7 +41,11 @@ if [[ "$WEB" == 1 ]]; then
 else
  apt-get install -y nginx php-fpm php-cli php-mbstring php-xml python3 python3-venv git curl ca-certificates openssl certbot
  systemctl enable --now nginx
- systemctl enable --now "$(find /run/php -maxdepth 1 -name 'php*-fpm.sock' -printf '%f\\n' | sort -V | tail -n1 | sed 's/\\.sock$//')"
+ FPM_UNIT=$(systemctl list-unit-files 'php*-fpm.service' --no-legend | awk 'END {print $1}')
+ [[ -n "$FPM_UNIT" ]] || fail "未找到 PHP-FPM 服务。"
+ systemctl enable --now "$FPM_UNIT"
+ FPM_SOCK=$(find /run/php -maxdepth 1 -type s -name 'php*-fpm.sock' -print -quit)
+ [[ -S "$FPM_SOCK" ]] || fail "未找到 PHP-FPM Socket。"
 fi
 php -r 'exit(version_compare(PHP_VERSION,"8.1.0",">=")?0:1);' || fail "需要 PHP 8.1+。"
 echo "访问方式：1=域名 HTTPS，2=公网 IP + HTTP"
@@ -65,9 +69,9 @@ if [[ "$WEB" == 1 ]]; then
  AUTO_ROOT=$(grep -RhsE '^[[:space:]]*DocumentRoot[[:space:]]+' /etc/apache2/sites-enabled 2>/dev/null | head -n1 | awk '{gsub(/["\\047]/,"",$2); print $2}')
 else
  AUTO_ROOT=$(nginx -T 2>/dev/null | awk '
-  /^[[:space:]]*server[[:space:]]*\\{/ {inside=1}
+  /^[[:space:]]*server[[:space:]]*[{]/ {inside=1}
   inside && /^[[:space:]]*root[[:space:]]+/ {gsub(/[";]/,"",$2); print $2; exit}
-  inside && /^[[:space:]]*\\}/ {inside=0}
+  inside && /^[[:space:]]*[}]/ {inside=0}
  ')
 fi
 [[ -n "$AUTO_ROOT" && -d "$AUTO_ROOT" ]] || AUTO_ROOT=/var/www/html
@@ -260,10 +264,20 @@ server {
  server_name _;
  root "$WEBROOT";
  index index.php;
- location = / { rewrite ^ /_$INTERNAL/ last; }
- location /_$INTERNAL/ { alias "$PUB/"; index index.php; }
- location = /api.php { alias "$PUB/api.php"; include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php-fpm.sock; }
- location ~ \.php$ { return 404; }
+ location = / { rewrite ^ /_$INTERNAL/index.php last; }
+ location ~ ^/_$INTERNAL/(.+\\.php)$ {
+  alias "$PUB/\\$1";
+  include fastcgi_params;
+  fastcgi_param SCRIPT_FILENAME \\$request_filename;
+  fastcgi_pass unix:$FPM_SOCK;
+ }
+ location /_$INTERNAL/ { alias "$PUB/"; }
+ location = /api.php {
+  include fastcgi_params;
+  fastcgi_param SCRIPT_FILENAME "$PUB/api.php";
+  fastcgi_pass unix:$FPM_SOCK;
+ }
+ location ~ \\.php$ { return 404; }
  location / { try_files \$uri =404; }
  location ~* /\. { deny all; }
 }
