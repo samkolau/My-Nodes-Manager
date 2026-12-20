@@ -127,6 +127,7 @@ try {
             chmod($backup, 0600);
             if (!copy(node_path(), $newPath)) throw new RuntimeException('复制节点文件失败');
             chmod($newPath, 0660);
+            $oldPath = node_path();
             $cfg['nodes_relative_dir'] = $dir;
             $cfg['nodes_filename'] = $file;
             $cfg['nodes_absolute_path'] = $newPath;
@@ -134,7 +135,6 @@ try {
             file_put_contents($configTmp, json_encode($cfg, JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
             chmod($configTmp, 0640);
             if (!rename($configTmp, CONFIG_FILE)) { @unlink($newPath); throw new RuntimeException('更新配置失败，旧文件备份已保留'); }
-            $oldPath = $cfg['nodes_absolute_path'] ?? '';
             if (is_file($oldPath) && !unlink($oldPath)) throw new RuntimeException('新路径已启用，但旧文件未能删除；请手动检查旧路径。');
         }
         json_response(['ok'=>true, 'message'=>'路径设置已更新；请同步更新 Padavan 中的订阅地址。']);
