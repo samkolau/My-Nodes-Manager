@@ -12,7 +12,7 @@
 - 系统配置：`/etc/my-nodes-manager/config.json`
 - 备份及写入锁：`/var/backups/my-nodes-manager/`
 
-管理页面通过 Apache Alias 或 Nginx FastCGI location 映射到 `/opt` 中的 PHP 文件，不在网站目录创建管理程序副本。网站根目录内不会创建管理后台子目录。
+管理页面通过 Apache 内部重写和 Alias 映射到 `/opt` 中的 PHP 文件，不在网站目录创建管理程序副本。网站根目录内不会创建管理后台子目录。
 
 ## 功能
 
@@ -26,7 +26,7 @@
 
 ## 安装
 
-查看 [安装说明](docs/INSTALL.md)。安装后必须按文档配置 Web Server Alias/location，管理 URL 才能访问。
+查看 [安装说明](docs/INSTALL.md)。Ubuntu/Debian + Apache 环境下，安装器会自动配置 Web 访问入口、端口和 HTTPS；域名模式会检查并复用现有证书，或自动申请证书。详见 [安装说明](docs/INSTALL.md)。
 
 ## 重要安全说明
 
