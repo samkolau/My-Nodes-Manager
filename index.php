@@ -115,7 +115,46 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 async function load(){try{const d=await api();allNodes=d.nodes;document.getElementById('count').textContent=d.count;document.getElementById('urlState').textContent='可下载';document.getElementById('downloadUrl').textContent=location.origin+d.download_url;document.getElementById('nodeDir').value=d.settings.nodes_relative_dir;document.getElementById('nodeFile').value=d.settings.nodes_filename;render()}catch(e){msg(e.message,true)}}
 function render(){const q=document.getElementById('search').value.toLowerCase();const list=allNodes.map((n,i)=>({...n,_i:i})).filter(n=>[n.name,n.server,n.type].join(' ').toLowerCase().includes(q));document.getElementById('nodes').innerHTML=list.map(n=>'<div class="node"><input class="node-check" type="checkbox" aria-label="选择 '+esc(n.name)+'" '+(selectedNodes.has(n._i)?'checked':'')+' onchange="toggleNode('+n._i+',this.checked)"><div><b>'+esc(n.name)+'</b><div class="muted">'+esc(n.type)+' · '+esc(n.server)+':'+esc(n.port)+'</div></div><span class="tag">'+esc(n.type)+'</span><div class="actions"><button class="secondary" onclick="editNode('+n._i+')">编辑</button><button class="danger" onclick="delNode('+n._i+')">删除</button></div></div>').join('')||'<p class="muted">没有匹配的节点</p>';const visible=list.map(n=>n._i);const chosen=visible.filter(i=>selectedNodes.has(i)).length;const selectAll=document.getElementById('selectVisible');selectAll.checked=visible.length>0&&chosen===visible.length;selectAll.indeterminate=chosen>0&&chosen<visible.length;document.getElementById('selectedCount').textContent='已选择 '+selectedNodes.size+' 个';document.getElementById('bulkDeleteBtn').disabled=selectedNodes.size===0;document.getElementById('clearAllBtn').disabled=allNodes.length===0}
 async function doImport(action){try{const d=await api({action,text:document.getElementById('importText').value});await load();msg('新增 '+d.added+' 个，重复跳过 '+d.duplicates+' 个'+(d.errors?.length?'；解析失败：'+d.errors.map(x=>'第'+x.line+'行 '+x.error).join('；'):''),!!d.errors?.length);}catch(e){msg(e.message,true)}}
-async function addNode(){try{const node=JSON.parse(document.getElementById('nodeJson').value);const d=await api({action:'add',node});await load();msg(d.added?'节点已添加':'节点重复，未添加')}catch(e){msg(e.message,true)}}
+function fieldValue(id){return document.getElementById(id).value.trim()}
+function optional(node,key,id){const v=fieldValue(id);if(v)node[key]=v}
+function updateManualFields(){const type=fieldValue('manualType');document.querySelectorAll('[data-proto]').forEach(el=>el.classList.toggle('hidden',el.dataset.proto!==type))}
+async function addNode(){
+ try{
+  const type=fieldValue('manualType'),name=fieldValue('manualName'),server=fieldValue('manualServer'),port=Number(fieldValue('manualPort'));
+  if(!name||!server||!Number.isInteger(port)||port<1||port>65535)throw Error('请填写节点名称、服务器地址和有效端口（1-65535）');
+  const node={name,type,server,port};
+  const need=(id,label)=>{const v=fieldValue(id);if(!v)throw Error(label+'不能为空');return v};
+  const checked=id=>document.getElementById(id).checked;
+  if(type==='vless'){
+   node.uuid=need('vlessUuid','UUID');const net=fieldValue('vlessNetwork'),security=fieldValue('vlessSecurity');node.network=net;node.tls=security!=='none';
+   optional(node,'servername','vlessSni');optional(node,'flow','vlessFlow');optional(node,'client-fingerprint','vlessFp');
+   if(security==='reality'){node['reality-opts']={'public-key':need('vlessPublicKey','Reality Public Key')};const sid=fieldValue('vlessShortId');if(sid)node['reality-opts']['short-id']=sid}
+   if(checked('vlessSkipVerify'))node['skip-cert-verify']=true;
+   if(net==='ws'){node['ws-opts']={path:fieldValue('vlessWsPath')||'/'};const host=fieldValue('vlessWsHost');if(host)node['ws-opts'].headers={Host:host}}
+   if(net==='grpc'){const service=fieldValue('vlessGrpcService');if(service)node['grpc-opts']={'grpc-service-name':service}}
+  }else if(type==='vmess'){
+   node.uuid=need('vmessUuid','UUID');node.alterId=Number(fieldValue('vmessAlterId')||0);if(!Number.isInteger(node.alterId)||node.alterId<0)throw Error('AlterID 必须是非负整数');
+   node.cipher=fieldValue('vmessCipher');node.tls=checked('vmessTls');const net=fieldValue('vmessNetwork');
+   if(net!=='tcp'){node.network=net;if(net==='ws'){node['ws-opts']={path:fieldValue('vmessWsPath')||'/'};const host=fieldValue('vmessWsHost');if(host)node['ws-opts'].headers={Host:host}}else{const service=fieldValue('vmessGrpcService');if(service)node['grpc-opts']={'grpc-service-name':service}}}
+   optional(node,'servername','vmessSni');
+  }else if(type==='trojan'){
+   node.password=need('trojanPassword','密码');node.tls=true;node.sni=fieldValue('trojanSni')||server;if(checked('trojanSkipVerify'))node['skip-cert-verify']=true;
+   if(fieldValue('trojanNetwork')==='ws'){node.network='ws';node['ws-opts']={path:fieldValue('trojanWsPath')||'/'}}
+  }else if(type==='ss'){
+   node.cipher=fieldValue('ssCipher');node.password=need('ssPassword','密码');
+  }else if(type==='hysteria2'){
+   node.password=need('hy2Password','密码');node.sni=fieldValue('hy2Sni')||server;if(checked('hy2SkipVerify'))node['skip-cert-verify']=true;
+   const obfs=fieldValue('hy2Obfs');if(obfs){node.obfs=obfs;node['obfs-password']=need('hy2ObfsPassword','混淆密码')}
+  }else if(type==='anytls'){
+   node.password=need('anytlsPassword','密码');node.sni=fieldValue('anytlsSni')||server;if(checked('anytlsSkipVerify'))node['skip-cert-verify']=true;
+   const alpn=fieldValue('anytlsAlpn');if(alpn)node.alpn=alpn.split(',').map(x=>x.trim()).filter(Boolean);
+  }else if(type==='tuic'){
+   node.uuid=need('tuicUuid','UUID');node.password=need('tuicPassword','密码');node.sni=fieldValue('tuicSni')||server;
+   node['congestion-controller']=fieldValue('tuicCongestion');node['udp-relay-mode']=fieldValue('tuicRelay');if(checked('tuicSkipVerify'))node['skip-cert-verify']=true;
+  }else{throw Error('不支持的协议类型')}
+  const d=await api({action:'add',node});await load();msg(d.added?'节点已添加':(d.duplicates?'节点重复，未添加':'节点未添加'));
+ }catch(e){msg(e.message,true)}
+}
 function toggleNode(i,checked){if(checked)selectedNodes.add(i);else selectedNodes.delete(i);render()}function selectVisibleNodes(checked){const q=document.getElementById('search').value.toLowerCase();allNodes.forEach((n,i)=>{if([n.name,n.server,n.type].join(' ').toLowerCase().includes(q)){if(checked)selectedNodes.add(i);else selectedNodes.delete(i)}});render()}async function deleteSelected(){const indexes=Array.from(selectedNodes);if(!indexes.length)return;if(!confirm('确定删除选中的 '+indexes.length+' 个节点？此操作不可撤销。'))return;try{const d=await api({action:'delete_many',indexes});selectedNodes.clear();await load();msg('已删除 '+d.deleted+' 个节点，剩余 '+d.count+' 个')}catch(e){msg(e.message,true)}}async function clearAllNodes(){if(!allNodes.length)return;if(!confirm('确定删除全部 '+allNodes.length+' 个节点？此操作不可撤销！'))return;try{const d=await api({action:'clear_all'});selectedNodes.clear();await load();msg('已清空节点列表，共删除 '+d.deleted+' 个节点')}catch(e){msg(e.message,true)}}async function delNode(i){if(!confirm('确定删除这个节点？'))return;try{await api({action:'delete',index:i});selectedNodes.clear();await load();msg('节点已删除')}catch(e){msg(e.message,true)}}
 async function editNode(i){const value=prompt('编辑节点 JSON：',JSON.stringify(allNodes[i],null,2));if(value===null)return;try{const node=JSON.parse(value);await api({action:'edit',index:i,node});selectedNodes.clear();await load();msg('节点已更新')}catch(e){msg(e.message,true)}}
 async function saveSettings(){if(!confirm('修改下载路径会改变 Padavan 订阅地址，确定继续？'))return;try{const d=await api({action:'settings',nodes_relative_dir:document.getElementById('nodeDir').value,nodes_filename:document.getElementById('nodeFile').value});await load();msg(d.message)}catch(e){msg(e.message,true)}}
