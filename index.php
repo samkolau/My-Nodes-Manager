@@ -12,12 +12,17 @@ if (isset($_GET['logout'])) {
     session_destroy();
     header('Location: ./'); exit;
 }
+if (empty($_SESSION['login_csrf'])) $_SESSION['login_csrf'] = bin2hex(random_bytes(32));
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login'])) {
+    $submittedToken = (string)($_POST['csrf'] ?? '');
+    if (!hash_equals((string)$_SESSION['login_csrf'], $submittedToken)) {
+        $error = '登录请求校验失败，请刷新页面重试';
+    }
     $cfg = app_config();
     $user = (string)($_POST['username'] ?? '');
     $pass = (string)($_POST['password'] ?? '');
-    if (hash_equals((string)$cfg['admin_username'], $user) && password_verify($pass, (string)$cfg['admin_password_hash'])) {
+    if ($error === '' && hash_equals((string)$cfg['admin_username'], $user) && password_verify($pass, (string)$cfg['admin_password_hash'])) {
         session_regenerate_id(true);
         $_SESSION['authenticated'] = true;
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
@@ -41,7 +46,7 @@ button,.btn{background:#1c6fc0;color:white;border:0;border-radius:8px;padding:9p
 </style></head><body><main class="wrap">
 <?php if (!$loggedIn): ?>
 <section class="panel login"><h1>My Nodes Manager</h1><p class="muted">管理员登录</p><?php if ($error): ?><div class="notice error"><?=htmlspecialchars($error)?></div><?php endif; ?>
-<form method="post"><label>用户名</label><input name="username" autocomplete="username" required><label>密码</label><input type="password" name="password" autocomplete="current-password" required><button name="login" value="1">登录</button></form></section>
+<form method="post"><input type="hidden" name="csrf" value="<?=htmlspecialchars($_SESSION['login_csrf'], ENT_QUOTES)?>"><label>用户名</label><input name="username" autocomplete="username" required><label>密码</label><input type="password" name="password" autocomplete="current-password" required><button name="login" value="1">登录</button></form></section>
 <?php else: ?>
 <header class="top"><div><h1>My Nodes Manager</h1><div class="muted">Clash / Mihomo 节点管理</div></div><a class="btn" href="?logout=1">退出登录</a></header>
 <div id="notice"></div>
