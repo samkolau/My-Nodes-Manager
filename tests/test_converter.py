@@ -22,6 +22,20 @@ class ConverterTests(unittest.TestCase):
         data = converter.yaml.safe_load("proxies:\n  - name: test\n    type: vless\n    server: example.com\n    port: 443\n")
         self.assertEqual(data["proxies"][0]["name"], "test")
 
+    def test_dump_one_proxy_per_line(self):
+        nodes = [
+            {"name": "电信-台湾", "type": "vless", "server": "example.com", "port": 443,
+             "uuid": "00000000-0000-0000-0000-000000000000", "tls": False},
+            {"name": "移动-日本", "type": "trojan", "server": "jp.example.com", "port": 8443,
+             "password": "secret", "ws-opts": {"path": "/ws", "headers": {"Host": "jp.example.com"}}},
+        ]
+        output = converter.dump_proxies_yaml(nodes)
+        parsed = converter.yaml.safe_load(output)
+        self.assertEqual(parsed["proxies"], nodes)
+        self.assertEqual(len(output.strip().splitlines()), 3)
+        self.assertTrue(output.splitlines()[1].lstrip().startswith("- {"))
+        self.assertTrue(output.splitlines()[2].lstrip().startswith("- {"))
+
     def test_unknown_scheme(self):
         with self.assertRaises(ValueError):
             converter.parse_link("unknown://host")
