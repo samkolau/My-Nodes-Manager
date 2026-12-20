@@ -63,6 +63,8 @@ try {
             'settings'=>['nodes_relative_dir'=>$cfg['nodes_relative_dir'], 'nodes_filename'=>$cfg['nodes_filename']]]);
     }
     csrf_guard();
+    $lock = fopen('/var/backups/my-nodes-manager/nodes.lock', 'c');
+    if ($lock === false || !flock($lock, LOCK_EX)) throw new RuntimeException('无法取得节点文件写入锁');
     $body = read_body();
     $action = $body['action'] ?? '';
     $nodes = load_nodes();
