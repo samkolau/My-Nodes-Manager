@@ -35,7 +35,9 @@ def parse_link(raw):
             if q.get("sid"): node["reality-opts"]["short-id"] = q["sid"][0]
         if q.get("sni"): node["servername"] = q["sni"][0]
         if q.get("fp"): node["client-fingerprint"] = q["fp"][0]
-        if q.get("path"): node["ws-opts"] = {"path": q["path"][0]}
+        if q.get("alpn"): node["alpn"] = q["alpn"][0].split(",")
+        if q.get("allowInsecure", ["0"])[0] == "1": node["skip-cert-verify"] = True
+        if transport == "ws" and q.get("path"): node["ws-opts"] = {"path": q["path"][0]}
         if q.get("host"): node.setdefault("ws-opts", {}).setdefault("headers", {})["Host"] = q["host"][0]
         if q.get("serviceName"): node["grpc-opts"] = {"grpc-service-name": q["serviceName"][0]}
         if security == "reality" and not node["reality-opts"].get("public-key"):
@@ -89,6 +91,14 @@ def parse_link(raw):
         if q.get("obfs"): node["obfs"] = q["obfs"][0]
         if q.get("obfs-password"): node["obfs-password"] = q["obfs-password"][0]
         return node
+    if scheme == "anytls":
+        q = urllib.parse.parse_qs(u.query)
+        return {"name": urllib.parse.unquote(u.fragment) or "AnyTLS", "type": "anytls",
+                "server": u.hostname, "port": u.port,
+                "password": urllib.parse.unquote(u.username or ""),
+                "sni": q.get("sni", [u.hostname])[0],
+                "skip-cert-verify": q.get("insecure", ["0"])[0] == "1",
+                **({"alpn": q["alpn"][0].split(",")} if q.get("alpn") else {})}
     if scheme == "tuic":
         q = urllib.parse.parse_qs(u.query)
         return {"name": urllib.parse.unquote(u.fragment) or "TUIC", "type": "tuic",
@@ -118,7 +128,17 @@ def main():
         data = yaml.safe_load(req.get("text", "")) or {}
         if not isinstance(data, dict) or not isinstance(data.get("proxies", []), list):
             raise ValueError("YAML 顶层必须是包含 proxies 列表的对象")
-        print(json.dumps({"nodes": data.get("proxies", [])}, ensure_ascii=False))
+        nodes = data.get("proxies", [])
+        for index, node in enumerate(nodes, 1):
+            if not isinstance(node, dict):
+                raise ValueError(f"第 {index} 个节点不是对象")
+            missing = [key for key in ("name", "type", "server", "port") if not node.get(key)]
+            if missing:
+                raise ValueError(f"第 {index} 个节点缺少字段：" + ", ".join(missing))
+            port = int(node["port"])
+            if not 1 <= port <= 65535:
+                raise ValueError(f"第 {index} 个节点端口超出范围")
+        print(json.dumps({"nodes": nodes}, ensure_ascii=False))
     elif action == "dump":
         print(json.dumps({"yaml": yaml.safe_dump({"proxies": req.get("nodes", [])}, allow_unicode=True, sort_keys=False)}, ensure_ascii=False))
     else:
