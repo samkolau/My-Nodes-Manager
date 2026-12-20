@@ -40,8 +40,8 @@ mkdir -p "$APP_DIR" "$CODE_DIR" "$WEB_ROOT/$NODE_DIR" "$CONFIG_DIR" "$(dirname "
 [[ ! -e "$NODE_PATH" ]] || { echo "目标节点文件已存在，安装中止以免覆盖：$NODE_PATH"; exit 1; }
 
 echo "正在安装 Python 依赖..."
-python3 -m venv "$CONFIG_DIR/venv"
-"$CONFIG_DIR/venv/bin/pip" install --disable-pip-version-check -r "$(dirname "$0")/requirements.txt"
+python3 -m venv "$CODE_DIR/venv"
+"$CODE_DIR/venv/bin/pip" install --disable-pip-version-check -r "$(dirname "$0")/requirements.txt"
 
 cp -a "$(dirname "$0")/public/." "$APP_DIR/"
 cp -a "$(dirname "$0")/app" "$CODE_DIR/"
@@ -65,7 +65,7 @@ cfg = {
   "admin_username": os.environ["ADMIN_USER"],
   "admin_password_hash": os.environ["HASH"],
   "session_name": "MYNODESSESSID",
-  "python": os.path.join("/etc/my-nodes-manager", "venv", "bin", "python"),
+  "python": os.path.join("/opt/my-nodes-manager", "venv", "bin", "python"),
   "csrf_secret": secrets.token_urlsafe(48),
   "download_enabled": True
 }
@@ -75,7 +75,8 @@ with open("/etc/my-nodes-manager/config.json", "w") as f:
 PY
 chown -R "$WEB_USER":"$WEB_USER" "$APP_DIR" "$WEB_ROOT/$NODE_DIR"
 chown root:"$WEB_USER" "$CONFIG_DIR" "$CONFIG_FILE"
-chown root:"$WEB_USER" /var/backups/my-nodes-manager\nchmod 0750 /var/backups/my-nodes-manager
+chmod 0770 "$CONFIG_DIR"
+chown root:"$WEB_USER" /var/backups/my-nodes-manager\nchmod 0770 /var/backups/my-nodes-manager
 chmod 0750 "$CONFIG_DIR"
 chmod 0640 "$CONFIG_FILE"
 chmod 0660 "$NODE_PATH"
