@@ -120,7 +120,7 @@ def main():
             raise ValueError("YAML 顶层必须是包含 proxies 列表的对象")
         print(json.dumps({"nodes": data.get("proxies", [])}, ensure_ascii=False))
     elif action == "dump":
-        print(yaml.safe_dump({"proxies": req.get("nodes", [])}, allow_unicode=True, sort_keys=False), end="")
+        print(json.dumps({"yaml": yaml.safe_dump({"proxies": req.get("nodes", [])}, allow_unicode=True, sort_keys=False)}, ensure_ascii=False))
     else:
         raise ValueError("未知操作")
 
