@@ -286,6 +286,7 @@ EOF
  URL=http://$IP:$PORT/
  fi
 fi
+if [[ "$MODE" == 1 ]]; then URL="https://$DOMAIN:$PORT/"; fi
 if [[ "$WEB" == 1 ]]; then
  a2ensite my-nodes-manager >/dev/null
  apache2ctl configtest || fail "Apache 配置检查失败。"
