@@ -93,6 +93,15 @@ try {
         $nodes[$i] = $node; save_nodes($nodes);
         json_response(['ok'=>true]);
     }
+    if ($action === 'delete_many') {
+        $indexes = $body['indexes'] ?? [];
+        if (!is_array($indexes) || count($indexes) > 500) json_response(['ok'=>false,'error'=>'批量删除参数无效'], 400);
+        $indexes = array_values(array_unique(array_filter($indexes, fn($v) => filter_var($v, FILTER_VALIDATE_INT) !== false)));
+        rsort($indexes);
+        foreach ($indexes as $i) if (isset($nodes[$i])) array_splice($nodes, $i, 1);
+        save_nodes($nodes);
+        json_response(['ok'=>true, 'count'=>count($nodes)]);
+    }
     if ($action === 'delete') {
         $i = filter_var($body['index'] ?? null, FILTER_VALIDATE_INT);
         if ($i === false || !isset($nodes[$i])) json_response(['ok'=>false,'error'=>'节点索引无效'], 400);
