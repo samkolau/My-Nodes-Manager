@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/app/bootstrap.php';
+require_once '/opt/my-nodes-manager/app/bootstrap.php';
 start_session();
 
 if (isset($_GET['logout'])) {
