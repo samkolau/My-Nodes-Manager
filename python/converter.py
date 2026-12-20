@@ -142,7 +142,23 @@ def main():
                 raise ValueError(f"第 {index} 个节点端口超出范围")
         print(json.dumps({"nodes": nodes}, ensure_ascii=False))
     elif action == "dump":
-        print(json.dumps({"yaml": yaml.safe_dump({"proxies": req.get("nodes", [])}, allow_unicode=True, sort_keys=False)}, ensure_ascii=False))
+        nodes = req.get("nodes", [])
+        if not isinstance(nodes, list):
+            raise ValueError("nodes 必须是列表")
+        lines = ["proxies:"]
+        for node in nodes:
+            if not isinstance(node, dict):
+                raise ValueError("每个节点必须是对象")
+            inline = yaml.safe_dump(
+                node,
+                allow_unicode=True,
+                sort_keys=False,
+                default_flow_style=True,
+                width=1000000,
+            ).strip()
+            lines.append("  - " + inline)
+        output = "\\n".join(lines) + "\\n"
+        print(json.dumps({"yaml": output}, ensure_ascii=False))
     else:
         raise ValueError("未知操作")
 
