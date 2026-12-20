@@ -51,6 +51,51 @@ function dedupe_append(array $old, array $new): array {
     }
     return [$old, $added, $duplicates];
 }
+function validate_node(array $node): array {
+    foreach (['name', 'type', 'server', 'port'] as $key) {
+        if (!isset($node[$key]) || trim((string)$node[$key]) === '') {
+            throw new InvalidArgumentException($key . ' 必填');
+        }
+    }
+    $port = filter_var($node['port'], FILTER_VALIDATE_INT);
+    if ($port === false || $port < 1 || $port > 65535) {
+        throw new InvalidArgumentException('端口必须是 1-65535 之间的整数');
+    }
+    $node['port'] = $port;
+    $type = strtolower((string)$node['type']);
+    $allowed = ['vless', 'vmess', 'trojan', 'ss', 'hysteria2', 'anytls', 'tuic'];
+    if (!in_array($type, $allowed, true)) {
+        throw new InvalidArgumentException('不支持的节点协议：' . $type);
+    }
+    $node['type'] = $type;
+    $required = match ($type) {
+        'vless', 'vmess' => ['uuid'],
+        'trojan', 'ss', 'hysteria2', 'anytls' => ['password'],
+        'tuic' => ['uuid', 'password'],
+    };
+    foreach ($required as $key) {
+        if (!isset($node[$key]) || trim((string)$node[$key]) === '') {
+            throw new InvalidArgumentException($key . ' 必填');
+        }
+    }
+    if ($type === 'ss' && empty($node['cipher'])) {
+        throw new InvalidArgumentException('cipher 必填');
+    }
+    if ($type === 'vmess') {
+        $alterId = filter_var($node['alterId'] ?? 0, FILTER_VALIDATE_INT);
+        if ($alterId === false || $alterId < 0) {
+            throw new InvalidArgumentException('VMess AlterID 必须是非负整数');
+        }
+        $node['alterId'] = $alterId;
+    }
+    if ($type === 'vless' && isset($node['network']) && !in_array($node['network'], ['tcp', 'ws', 'grpc'], true)) {
+        throw new InvalidArgumentException('VLESS 传输方式仅支持 TCP、WS、gRPC');
+    }
+    if ($type === 'vmess' && isset($node['network']) && !in_array($node['network'], ['ws', 'grpc'], true)) {
+        throw new InvalidArgumentException('VMess 传输方式仅支持 TCP、WS、gRPC');
+    }
+    return $node;
+}
 function csrf_guard(): void { require_csrf(); }
 
 try {
@@ -83,6 +128,8 @@ try {
     }
     if ($action === 'add') {
         $node = $body['node'] ?? [];
+        if (!is_array($node)) json_response(['ok'=>false,'error'=>'节点数据格式无效'], 400);
+        $node = validate_node($node);
         [$nodes, $added, $duplicates] = dedupe_append($nodes, [$node]);
         if ($added) save_nodes($nodes);
         json_response(['ok'=>true, 'added'=>$added, 'duplicates'=>$duplicates, 'count'=>count($nodes)]);
@@ -91,7 +138,8 @@ try {
         $i = filter_var($body['index'] ?? null, FILTER_VALIDATE_INT);
         $node = $body['node'] ?? null;
         if ($i === false || !isset($nodes[$i]) || !is_array($node)) json_response(['ok'=>false,'error'=>'节点或索引无效'], 400);
-        if (empty($node['name']) || empty($node['type']) || empty($node['server']) || empty($node['port'])) json_response(['ok'=>false,'error'=>'name/type/server/port 必填'], 400);
+        try { $node = validate_node($node); }
+        catch (InvalidArgumentException $e) { json_response(['ok'=>false,'error'=>$e->getMessage()], 400); }
         $nodes[$i] = $node; save_nodes($nodes);
         json_response(['ok'=>true]);
     }
