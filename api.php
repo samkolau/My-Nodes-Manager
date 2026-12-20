@@ -121,6 +121,11 @@ try {
         if ($newPath !== node_path()) {
             $targetDir = dirname($newPath);
             if (!is_dir($targetDir) && !mkdir($targetDir, 0750, true)) throw new RuntimeException('无法创建目标目录');
+            $webRootReal = realpath($cfg['web_root']);
+            $targetDirReal = realpath($targetDir);
+            if ($webRootReal === false || $targetDirReal === false || !str_starts_with($targetDirReal . '/', rtrim($webRootReal, '/') . '/')) {
+                throw new RuntimeException('目标目录不能通过符号链接逃逸网站根目录');
+            }
             if (file_exists($newPath)) json_response(['ok'=>false,'error'=>'目标文件已存在，拒绝覆盖'], 409);
             $backupDir = '/var/backups/my-nodes-manager';
             if (!is_dir($backupDir) && !mkdir($backupDir, 0700, true)) throw new RuntimeException('无法创建安全备份目录');
@@ -134,7 +139,10 @@ try {
             $cfg['nodes_filename'] = $file;
             $cfg['nodes_absolute_path'] = $newPath;
             $configTmp = CONFIG_FILE . '.tmp';
-            file_put_contents($configTmp, json_encode($cfg, JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
+            if (file_put_contents($configTmp, json_encode($cfg, JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX) === false) {
+                @unlink($newPath);
+                throw new RuntimeException('写入新配置失败；旧节点文件仍保留');
+            }
             chmod($configTmp, 0640);
             if (!rename($configTmp, CONFIG_FILE)) { @unlink($newPath); throw new RuntimeException('更新配置失败，旧文件备份已保留'); }
             if (is_file($oldPath) && !unlink($oldPath)) throw new RuntimeException('新路径已启用，但旧文件未能删除；请手动检查旧路径。');
