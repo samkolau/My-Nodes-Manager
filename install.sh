@@ -37,7 +37,7 @@ fi
 id "$WEB_USER" >/dev/null 2>&1 || { echo "无法识别 Web 运行用户"; exit 1; }
 
 install -d -o root -g root -m 0755 "$CODE_DIR" "$PUBLIC_DIR" "$CODE_DIR/app" "$CODE_DIR/python"
-install -d -o root -g "$WEB_USER" -m 0750 "$CONFIG_DIR"
+install -d -o root -g "$WEB_USER" -m 0770 "$CONFIG_DIR"
 install -d -o root -g "$WEB_USER" -m 0770 "$BACKUP_DIR"
 install -d -o "$WEB_USER" -g "$WEB_USER" -m 0750 "$(dirname "$NODE_PATH")"
 python3 -m venv "$CODE_DIR/venv"
