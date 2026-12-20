@@ -39,6 +39,8 @@ if ! id "$WEB_USER" >/dev/null 2>&1; then
 fi
 id "$WEB_USER" >/dev/null 2>&1 || { echo "无法识别 PHP-FPM/Apache 运行用户，请检查 www-data/nginx/apache"; exit 1; }
 NODE_PATH="$WEB_ROOT/$NODE_DIR/$NODE_FILE"
+[[ ! -e "$CONFIG_FILE" ]] || { echo "检测到已有配置：$CONFIG_FILE；为避免覆盖，请先备份或使用升级流程"; exit 1; }
+[[ ! -e "$APP_DIR/index.php" ]] || { echo "管理目录已存在：$APP_DIR；请更换目录或先备份"; exit 1; }
 mkdir -p "$APP_DIR" "$CODE_DIR" "$WEB_ROOT/$NODE_DIR" "$CONFIG_DIR" "$(dirname "$NODE_PATH")" /var/backups/my-nodes-manager
 [[ ! -e "$NODE_PATH" ]] || { echo "目标节点文件已存在，安装中止以免覆盖：$NODE_PATH"; exit 1; }
 
