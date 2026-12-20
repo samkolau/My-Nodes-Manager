@@ -74,7 +74,8 @@ with open("/etc/my-nodes-manager/config.json", "w") as f:
     f.write("\n")
 PY
 chown -R "$WEB_USER":"$WEB_USER" "$APP_DIR" "$WEB_ROOT/$NODE_DIR"
-chown root:"$WEB_USER" "$CONFIG_DIR" "$CONFIG_FILE"\nchown root:"$WEB_USER" /var/backups/my-nodes-manager\nchmod 0750 /var/backups/my-nodes-manager
+chown root:"$WEB_USER" "$CONFIG_DIR" "$CONFIG_FILE"
+chown root:"$WEB_USER" /var/backups/my-nodes-manager\nchmod 0750 /var/backups/my-nodes-manager
 chmod 0750 "$CONFIG_DIR"
 chmod 0640 "$CONFIG_FILE"
 chmod 0660 "$NODE_PATH"
