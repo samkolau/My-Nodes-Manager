@@ -97,12 +97,26 @@ try {
     }
     if ($action === 'delete_many') {
         $indexes = $body['indexes'] ?? [];
-        if (!is_array($indexes) || count($indexes) > 500) json_response(['ok'=>false,'error'=>'批量删除参数无效'], 400);
-        $indexes = array_values(array_unique(array_filter($indexes, fn($v) => filter_var($v, FILTER_VALIDATE_INT) !== false)));
+        if (!is_array($indexes) || count($indexes) > 5000) json_response(['ok'=>false,'error'=>'批量删除参数无效'], 400);
+        $clean = [];
+        foreach ($indexes as $value) {
+            $i = filter_var($value, FILTER_VALIDATE_INT);
+            if ($i === false || $i < 0) json_response(['ok'=>false,'error'=>'批量删除索引无效'], 400);
+            $clean[] = $i;
+        }
+        $indexes = array_values(array_unique($clean));
         rsort($indexes);
-        foreach ($indexes as $i) if (isset($nodes[$i])) array_splice($nodes, $i, 1);
-        save_nodes($nodes);
-        json_response(['ok'=>true, 'count'=>count($nodes)]);
+        $deleted = 0;
+        foreach ($indexes as $i) {
+            if (isset($nodes[$i])) { array_splice($nodes, $i, 1); $deleted++; }
+        }
+        if ($deleted) save_nodes($nodes);
+        json_response(['ok'=>true, 'deleted'=>$deleted, 'count'=>count($nodes)]);
+    }
+    if ($action === 'clear_all') {
+        $deleted = count($nodes);
+        if ($deleted) save_nodes([]);
+        json_response(['ok'=>true, 'deleted'=>$deleted, 'count'=>0]);
     }
     if ($action === 'delete') {
         $i = filter_var($body['index'] ?? null, FILTER_VALIDATE_INT);
