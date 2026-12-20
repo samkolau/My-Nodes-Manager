@@ -43,7 +43,8 @@ echo "正在安装 Python 依赖..."
 python3 -m venv "$CODE_DIR/venv"
 "$CODE_DIR/venv/bin/pip" install --disable-pip-version-check -r "$(dirname "$0")/requirements.txt"
 
-install -m 0644 "$(dirname "$0")/index.php" "$APP_DIR/index.php"\ninstall -m 0644 "$(dirname "$0")/api.php" "$APP_DIR/api.php"
+install -m 0644 "$(dirname "$0")/index.php" "$APP_DIR/index.php"
+install -m 0644 "$(dirname "$0")/api.php" "$APP_DIR/api.php"
 cp -a "$(dirname "$0")/app" "$CODE_DIR/"
 cp -a "$(dirname "$0")/python" "$CODE_DIR/"
 chown -R root:root "$CODE_DIR"
@@ -75,7 +76,8 @@ PY
 chown -R "$WEB_USER":"$WEB_USER" "$APP_DIR" "$WEB_ROOT/$NODE_DIR"
 chown root:"$WEB_USER" "$CONFIG_DIR" "$CONFIG_FILE"
 chmod 0770 "$CONFIG_DIR"
-chown root:"$WEB_USER" /var/backups/my-nodes-manager\nchmod 0770 /var/backups/my-nodes-manager
+chown root:"$WEB_USER" /var/backups/my-nodes-manager
+chmod 0770 /var/backups/my-nodes-manager
 chmod 0770 "$CONFIG_DIR"
 chmod 0640 "$CONFIG_FILE"
 chmod 0660 "$NODE_PATH"
