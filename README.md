@@ -26,7 +26,7 @@
 
 ## 安装
 
-查看 [安装说明](docs/INSTALL.md)。Ubuntu/Debian + Apache 环境下，安装器会自动配置 Web 访问入口、端口和 HTTPS；域名模式会检查并复用现有证书，或自动申请证书。详见 [安装说明](docs/INSTALL.md)。
+查看 [安装说明](docs/INSTALL.md)。Ubuntu/Debian 环境下，安装器会自动识别或安装 Apache / Nginx，尝试识别现有网站根目录，并配置独立 Web 访问入口、端口和 HTTPS；域名模式会检查并复用现有证书，或自动申请证书。详见 [安装说明](docs/INSTALL.md)。
 
 ## 重要安全说明
 
