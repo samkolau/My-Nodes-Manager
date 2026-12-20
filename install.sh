@@ -298,7 +298,7 @@ if [[ "$MODE" == 1 ]]; then systemctl enable --now certbot.timer >/dev/null 2>&1
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then ufw allow "$PORT/tcp" >/dev/null; [[ "$MODE" != 1 ]] || ufw allow 80/tcp >/dev/null; fi
 echo "安装完成：$URL"
 echo "节点订阅路径：/$NODEDIR/$NODEFILE"
-echo "证书处理：\${CERTINFO:-IP 模式不使用证书}"
+echo "证书处理：${CERTINFO:-IP 模式不使用证书}"
 echo "Web 服务：$([[ "$WEB" == 1 ]] && echo Apache || echo Nginx)"
 echo "程序目录：$CODE"
 echo "配置文件：$CFG"
