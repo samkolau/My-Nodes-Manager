@@ -54,11 +54,20 @@ function require_csrf(): void {
 
 function node_path(): string {
     $cfg = app_config();
-    $path = $cfg['nodes_absolute_path'] ?? '';
-    if (!is_string($path) || $path === '' || !str_starts_with($path, rtrim($cfg['web_root'], '/') . '/')) {
-        throw new RuntimeException('节点文件路径配置无效，必须位于网站根目录内。');
+    $root = realpath((string)($cfg['web_root'] ?? ''));
+    $relativeDir = (string)($cfg['nodes_relative_dir'] ?? '');
+    $filename = (string)($cfg['nodes_filename'] ?? '');
+    if ($root === false || $relativeDir === '' || str_starts_with($relativeDir, '/') ||
+        preg_match('#(^|/)\\.\\.(/|$)#', $relativeDir) ||
+        !preg_match('#^[A-Za-z0-9._/-]+$#', $relativeDir) ||
+        !preg_match('/^[A-Za-z0-9._-]+$/', $filename)) {
+        throw new RuntimeException('节点文件路径配置无效；请检查 nodes_relative_dir 和 nodes_filename。');
     }
-    return $path;
+    $directory = realpath($root . '/' . $relativeDir);
+    if ($directory === false || !str_starts_with($directory . '/', rtrim($root, '/') . '/')) {
+        throw new RuntimeException('节点目录必须真实位于网站根目录内。');
+    }
+    return rtrim($directory, '/') . '/' . $filename;
 }
 
 function run_converter(array $payload): array {
