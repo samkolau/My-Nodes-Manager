@@ -34,7 +34,10 @@ valid_rel "$APP_WEB_DIR" && valid_rel "$NODE_DIR" && [[ "$NODE_FILE" =~ ^[A-Za-z
 
 APP_DIR="$WEB_ROOT/$APP_WEB_DIR"
 WEB_USER="www-data"
-id www-data >/dev/null 2>&1 || WEB_USER="apache"
+if ! id "$WEB_USER" >/dev/null 2>&1; then
+  if id nginx >/dev/null 2>&1; then WEB_USER="nginx"; else WEB_USER="apache"; fi
+fi
+id "$WEB_USER" >/dev/null 2>&1 || { echo "无法识别 PHP-FPM/Apache 运行用户，请检查 www-data/nginx/apache"; exit 1; }
 NODE_PATH="$WEB_ROOT/$NODE_DIR/$NODE_FILE"
 mkdir -p "$APP_DIR" "$CODE_DIR" "$WEB_ROOT/$NODE_DIR" "$CONFIG_DIR" "$(dirname "$NODE_PATH")" /var/backups/my-nodes-manager
 [[ ! -e "$NODE_PATH" ]] || { echo "目标节点文件已存在，安装中止以免覆盖：$NODE_PATH"; exit 1; }
@@ -75,7 +78,6 @@ with open("/etc/my-nodes-manager/config.json", "w") as f:
 PY
 chown -R "$WEB_USER":"$WEB_USER" "$APP_DIR" "$WEB_ROOT/$NODE_DIR"
 chown root:"$WEB_USER" "$CONFIG_DIR" "$CONFIG_FILE"
-chmod 0770 "$CONFIG_DIR"
 chown root:"$WEB_USER" /var/backups/my-nodes-manager
 chmod 0770 /var/backups/my-nodes-manager
 chmod 0770 "$CONFIG_DIR"
