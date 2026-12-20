@@ -1,0 +1,131 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . '/app/bootstrap.php';
+start_session();
+require_login();
+
+function read_body(): array {
+    $data = json_decode((string)file_get_contents('php://input'), true);
+    return is_array($data) ? $data : [];
+}
+function load_nodes(): array {
+    $p = node_path();
+    if (!is_file($p)) return [];
+    $r = run_converter(['action'=>'yaml', 'text'=>(string)file_get_contents($p)]);
+    return $r['nodes'] ?? [];
+}
+function save_nodes(array $nodes): void {
+    $p = node_path();
+    $r = run_converter(['action'=>'dump', 'nodes'=>array_values($nodes)]);
+    $yaml = $r['yaml'] ?? null;
+    if (!is_string($yaml)) throw new RuntimeException('YAML 序列化失败');
+    $dir = dirname($p);
+    if (!is_dir($dir) || !is_writable($dir)) throw new RuntimeException('节点目录不可写');
+    $tmp = tempnam($dir, '.nodes-');
+    if ($tmp === false) throw new RuntimeException('无法创建临时文件');
+    try {
+        file_put_contents($tmp, $yaml, LOCK_EX);
+        chmod($tmp, 0660);
+        if (!rename($tmp, $p)) throw new RuntimeException('原子替换节点文件失败');
+    } finally { if (is_file($tmp)) @unlink($tmp); }
+}
+function fingerprint(array $node): string {
+    unset($node['name'], $node['udp']);
+    $sort = function (&$v) use (&$sort) {
+        if (!is_array($v)) return;
+        foreach ($v as &$x) $sort($x);
+        if (!array_is_list($v)) ksort($v);
+    };
+    $sort($node);
+    return hash('sha256', json_encode($node, JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));
+}
+function dedupe_append(array $old, array $new): array {
+    $seen = [];
+    foreach ($old as $n) $seen[fingerprint($n)] = true;
+    $added = 0; $duplicates = 0;
+    foreach ($new as $n) {
+        if (!is_array($n) || empty($n['name']) || empty($n['type']) || empty($n['server']) || empty($n['port'])) continue;
+        $key = fingerprint($n);
+        if (isset($seen[$key])) { $duplicates++; continue; }
+        $old[] = $n; $seen[$key] = true; $added++;
+    }
+    return [$old, $added, $duplicates];
+}
+function csrf_guard(): void { require_csrf(); }
+
+try {
+    $method = $_SERVER['REQUEST_METHOD'];
+    if ($method === 'GET') {
+        $nodes = load_nodes();
+        $cfg = app_config();
+        json_response(['ok'=>true, 'nodes'=>$nodes, 'count'=>count($nodes),
+            'download_url'=>rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/' . rawurlencode($cfg['nodes_relative_dir']) . '/' . rawurlencode($cfg['nodes_filename']),
+            'settings'=>['nodes_relative_dir'=>$cfg['nodes_relative_dir'], 'nodes_filename'=>$cfg['nodes_filename']]]);
+    }
+    csrf_guard();
+    $body = read_body();
+    $action = $body['action'] ?? '';
+    $nodes = load_nodes();
+
+    if ($action === 'import_links') {
+        $parsed = run_converter(['action'=>'parse', 'text'=>(string)($body['text'] ?? '')]);
+        [$nodes, $added, $duplicates] = dedupe_append($nodes, $parsed['nodes'] ?? []);
+        if ($added) save_nodes($nodes);
+        json_response(['ok'=>true, 'added'=>$added, 'duplicates'=>$duplicates, 'errors'=>$parsed['errors'] ?? [], 'count'=>count($nodes)]);
+    }
+    if ($action === 'import_yaml') {
+        $parsed = run_converter(['action'=>'yaml', 'text'=>(string)($body['text'] ?? '')]);
+        [$nodes, $added, $duplicates] = dedupe_append($nodes, $parsed['nodes'] ?? []);
+        if ($added) save_nodes($nodes);
+        json_response(['ok'=>true, 'added'=>$added, 'duplicates'=>$duplicates, 'count'=>count($nodes)]);
+    }
+    if ($action === 'add') {
+        $node = $body['node'] ?? [];
+        [$nodes, $added, $duplicates] = dedupe_append($nodes, [$node]);
+        if ($added) save_nodes($nodes);
+        json_response(['ok'=>true, 'added'=>$added, 'duplicates'=>$duplicates, 'count'=>count($nodes)]);
+    }
+    if ($action === 'edit') {
+        $i = filter_var($body['index'] ?? null, FILTER_VALIDATE_INT);
+        $node = $body['node'] ?? null;
+        if ($i === false || !isset($nodes[$i]) || !is_array($node)) json_response(['ok'=>false,'error'=>'节点或索引无效'], 400);
+        if (empty($node['name']) || empty($node['type']) || empty($node['server']) || empty($node['port'])) json_response(['ok'=>false,'error'=>'name/type/server/port 必填'], 400);
+        $nodes[$i] = $node; save_nodes($nodes);
+        json_response(['ok'=>true]);
+    }
+    if ($action === 'delete') {
+        $i = filter_var($body['index'] ?? null, FILTER_VALIDATE_INT);
+        if ($i === false || !isset($nodes[$i])) json_response(['ok'=>false,'error'=>'节点索引无效'], 400);
+        array_splice($nodes, $i, 1); save_nodes($nodes);
+        json_response(['ok'=>true, 'count'=>count($nodes)]);
+    }
+    if ($action === 'settings') {
+        $cfg = app_config();
+        $dir = (string)($body['nodes_relative_dir'] ?? '');
+        $file = (string)($body['nodes_filename'] ?? '');
+        if (!preg_match('#^[A-Za-z0-9._/-]+$#', $dir) || str_starts_with($dir, '/') || preg_match('#(^|/)\.\.(/|$)#', $dir)
+            || !preg_match('/^[A-Za-z0-9._-]+$/', $file)) json_response(['ok'=>false,'error'=>'目录或文件名不合法'], 400);
+        $newPath = rtrim($cfg['web_root'], '/') . '/' . $dir . '/' . $file;
+        if (!str_starts_with($newPath, rtrim($cfg['web_root'], '/') . '/')) json_response(['ok'=>false,'error'=>'路径必须位于网站根目录内'], 400);
+        if ($newPath !== node_path()) {
+            $targetDir = dirname($newPath);
+            if (!is_dir($targetDir) && !mkdir($targetDir, 0750, true)) throw new RuntimeException('无法创建目标目录');
+            if (file_exists($newPath)) json_response(['ok'=>false,'error'=>'目标文件已存在，拒绝覆盖'], 409);
+            $backup = node_path() . '.bak-' . date('YmdHis');
+            if (!copy(node_path(), $backup)) throw new RuntimeException('备份旧节点文件失败');
+            if (!copy(node_path(), $newPath)) throw new RuntimeException('复制节点文件失败');
+            chmod($newPath, 0660);
+            $cfg['nodes_relative_dir'] = $dir;
+            $cfg['nodes_filename'] = $file;
+            $cfg['nodes_absolute_path'] = $newPath;
+            $configTmp = CONFIG_FILE . '.tmp';
+            file_put_contents($configTmp, json_encode($cfg, JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
+            chmod($configTmp, 0640);
+            if (!rename($configTmp, CONFIG_FILE)) throw new RuntimeException('更新配置失败，旧文件备份已保留');
+        }
+        json_response(['ok'=>true, 'message'=>'路径设置已更新；请同步更新 Padavan 中的订阅地址。']);
+    }
+    json_response(['ok'=>false, 'error'=>'未知操作'], 400);
+} catch (Throwable $e) {
+    json_response(['ok'=>false, 'error'=>$e->getMessage()], 500);
+}
