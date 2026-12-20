@@ -60,6 +60,8 @@ https://你的域名/nodes10086/nodes
 https://你的域名/nodes-admin-10086/
 ```
 
+相对目录支持多级子目录，例如 `nodes/samko/1`，安装器会自动创建目录。注意不要让节点目录与管理后台 URL 路径重叠：例如管理后台映射为 `/samko/` 时，节点目录填写 `samko/nodes/1` 会被 Apache 的宽泛 `Alias /samko/` 优先映射到后台程序目录，导致订阅文件无法按预期访问。此时建议使用 `nodes/samko/1`；若必须使用 `samko/nodes/1`，需要在 Apache 中先为该订阅路径配置更具体的 Alias，再配置后台 Alias。
+
 ## Web Server 映射配置
 
 安装器不会擅自修改现有虚拟主机。请按实际 PHP 版本和 PHP-FPM socket 选择一种配置。
