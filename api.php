@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/app/bootstrap.php';
+require_once '/opt/my-nodes-manager/app/bootstrap.php';
 start_session();
 require_login();
 
@@ -59,7 +59,7 @@ try {
         $nodes = load_nodes();
         $cfg = app_config();
         json_response(['ok'=>true, 'nodes'=>$nodes, 'count'=>count($nodes),
-            'download_url'=>rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/' . rawurlencode($cfg['nodes_relative_dir']) . '/' . rawurlencode($cfg['nodes_filename']),
+            'download_url'=>'/' . implode('/', array_map('rawurlencode', explode('/', trim($cfg['nodes_relative_dir'], '/')))) . '/' . rawurlencode($cfg['nodes_filename']),
             'settings'=>['nodes_relative_dir'=>$cfg['nodes_relative_dir'], 'nodes_filename'=>$cfg['nodes_filename']]]);
     }
     csrf_guard();
@@ -111,8 +111,11 @@ try {
             $targetDir = dirname($newPath);
             if (!is_dir($targetDir) && !mkdir($targetDir, 0750, true)) throw new RuntimeException('无法创建目标目录');
             if (file_exists($newPath)) json_response(['ok'=>false,'error'=>'目标文件已存在，拒绝覆盖'], 409);
-            $backup = node_path() . '.bak-' . date('YmdHis');
+            $backupDir = '/var/backups/my-nodes-manager';
+            if (!is_dir($backupDir) && !mkdir($backupDir, 0700, true)) throw new RuntimeException('无法创建安全备份目录');
+            $backup = $backupDir . '/nodes-' . date('YmdHis') . '-' . bin2hex(random_bytes(3)) . '.bak';
             if (!copy(node_path(), $backup)) throw new RuntimeException('备份旧节点文件失败');
+            chmod($backup, 0600);
             if (!copy(node_path(), $newPath)) throw new RuntimeException('复制节点文件失败');
             chmod($newPath, 0660);
             $cfg['nodes_relative_dir'] = $dir;
@@ -121,7 +124,8 @@ try {
             $configTmp = CONFIG_FILE . '.tmp';
             file_put_contents($configTmp, json_encode($cfg, JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
             chmod($configTmp, 0640);
-            if (!rename($configTmp, CONFIG_FILE)) throw new RuntimeException('更新配置失败，旧文件备份已保留');
+            if (!rename($configTmp, CONFIG_FILE)) { @unlink($newPath); throw new RuntimeException('更新配置失败，旧文件备份已保留'); }
+            if (!unlink($backup === '' ? '' : ($cfg['nodes_absolute_path'] ?? ''))) { /* backup is retained outside the web root; report old-path cleanup separately */ }
         }
         json_response(['ok'=>true, 'message'=>'路径设置已更新；请同步更新 Padavan 中的订阅地址。']);
     }
