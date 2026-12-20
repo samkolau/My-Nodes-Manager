@@ -33,6 +33,8 @@ valid_rel() { [[ "$1" != /* && "$1" != *".."* && "$1" =~ ^[A-Za-z0-9._/-]+$ ]]; 
 valid_rel "$APP_WEB_DIR" && valid_rel "$NODE_DIR" && [[ "$NODE_FILE" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "目录或文件名不合法"; exit 1; }
 
 APP_DIR="$WEB_ROOT/$APP_WEB_DIR"
+WEB_USER="www-data"
+id www-data >/dev/null 2>&1 || WEB_USER="apache"
 NODE_PATH="$WEB_ROOT/$NODE_DIR/$NODE_FILE"
 mkdir -p "$APP_DIR" "$CODE_DIR" "$WEB_ROOT/$NODE_DIR" "$CONFIG_DIR" "$(dirname "$NODE_PATH")"
 [[ ! -e "$NODE_PATH" ]] || { echo "目标节点文件已存在，安装中止以免覆盖：$NODE_PATH"; exit 1; }
@@ -45,8 +47,8 @@ cp -a "$(dirname "$0")/public/." "$APP_DIR/"
 cp -a "$(dirname "$0")/app" "$CODE_DIR/"
 cp -a "$(dirname "$0")/python" "$CODE_DIR/"
 chown -R root:root "$CODE_DIR"
-find "$CODE_DIR" -type d -exec chmod 0755 {} \\\;
-find "$CODE_DIR" -type f -exec chmod 0644 {} \\\;
+find "$CODE_DIR" -type d -exec chmod 0755 {} +
+find "$CODE_DIR" -type f -exec chmod 0644 {} +
 install -m 0644 "$(dirname "$0")/requirements.txt" "$APP_DIR/requirements.txt"
 printf 'proxies: []\n' > "$NODE_PATH"
 
@@ -71,13 +73,6 @@ with open("/etc/my-nodes-manager/config.json", "w") as f:
     json.dump(cfg, f, ensure_ascii=False, indent=2)
     f.write("\n")
 PY
-chown root:"$WEB_USER" "$CONFIG_DIR"
-chmod 0750 "$CONFIG_DIR"
-chmod 0640 "$CONFIG_FILE"
-chmod 0640 "$NODE_PATH"
-
-WEB_USER="www-data"
-id www-data >/dev/null 2>&1 || WEB_USER="apache"
 chown -R "$WEB_USER":"$WEB_USER" "$APP_DIR" "$WEB_ROOT/$NODE_DIR"
 chown root:"$WEB_USER" "$CONFIG_FILE"
 chmod 0750 "$CONFIG_DIR"
