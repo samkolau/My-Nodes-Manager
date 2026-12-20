@@ -21,9 +21,11 @@ def parse_link(raw):
     scheme = u.scheme.lower()
     if scheme == "vless":
         q = urllib.parse.parse_qs(u.query)
+        transport = q.get("type", ["tcp"])[0]
+        if transport == "raw": transport = "tcp"
         node = {"name": urllib.parse.unquote(u.fragment) or "VLESS", "type": "vless",
                 "server": u.hostname, "port": u.port, "uuid": u.username,
-                "network": q.get("type", ["tcp"])[0],
+                "network": transport,
                 "tls": q.get("security", [""])[0] in ("tls", "reality")}
         if q.get("encryption", ["none"])[0] not in ("none", ""):
             raise ValueError("VLESS encryption 参数不是 Clash Meta 常见的 none")
