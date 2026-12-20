@@ -51,6 +51,15 @@ https://你的域名/nodes10086/nodes
 - Apache 应关闭目录列表（`Options -Indexes`）；Nginx 使用 `autoindex off;`。
 - 请为管理后台配置 HTTPS。节点文件是公开订阅文件，包含的 UUID、密码等凭据会被任何获得下载 URL 的人读取。
 
+## 手动修改节点文件路径
+
+如果通过 SSH 修改路径，编辑 `/etc/my-nodes-manager/config.json` 中的：
+
+- `nodes_relative_dir`：相对于网站根目录的目录，例如 `nodes10086` 或 `feeds/clash`。
+- `nodes_filename`：文件名，例如 `nodes` 或 `clash.yaml`。
+
+确保目标目录已存在，并且 PHP 运行用户对目录有写权限。程序每次请求都会根据这两个字段重新计算绝对路径，因此不需要改 PHP/Python 源码。不要只修改旧的 `nodes_absolute_path` 字段。
+
 ## 更新
 
 初始版暂不提供自动在线升级。建议先备份 `/etc/my-nodes-manager/`、`/var/backups/my-nodes-manager/` 和节点文件，再按后续发布的升级说明更新程序。不要直接覆盖配置或节点数据。
