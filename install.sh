@@ -3,19 +3,47 @@ set -Eeuo pipefail
 [[ $EUID -eq 0 ]] || { echo "请使用 sudo bash install.sh 运行"; exit 1; }
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 CODE=/opt/my-nodes-manager; PUB=$CODE/public; CFGDIR=/etc/my-nodes-manager; CFG=$CFGDIR/config.json
-SITE=/etc/apache2/sites-available/my-nodes-manager.conf
-ACMECONF=/etc/apache2/conf-available/my-nodes-manager-acme.conf
 fail(){ echo "错误：$*" >&2; exit 1; }
+APACHE_PRESENT=0; NGINX_PRESENT=0
+command -v apache2ctl >/dev/null 2>&1 && APACHE_PRESENT=1
+command -v nginx >/dev/null 2>&1 && NGINX_PRESENT=1
+if [[ $APACHE_PRESENT -eq 1 && $NGINX_PRESENT -eq 1 ]]; then
+ echo "检测到 Apache 和 Nginx。"
+ echo "1=Apache，2=Nginx"
+ read -r -p "请选择用于本项目的 Web 服务 [1]: " WEB
+ [[ -n "$WEB" ]] || WEB=1
+elif [[ $APACHE_PRESENT -eq 1 ]]; then WEB=1
+elif [[ $NGINX_PRESENT -eq 1 ]]; then WEB=2
+else
+ echo "未检测到 Apache 或 Nginx。"
+ echo "1=安装 Apache，2=安装 Nginx"
+ read -r -p "请选择 [1]: " WEB
+ [[ -n "$WEB" ]] || WEB=1
+fi
+[[ "$WEB" == 1 || "$WEB" == 2 ]] || fail "Web 服务选项无效。"
+if [[ "$WEB" == 1 ]]; then
+ SITE=/etc/apache2/sites-available/my-nodes-manager.conf
+ ACMECONF=/etc/apache2/conf-available/my-nodes-manager-acme.conf
+else
+ SITE=/etc/nginx/sites-available/my-nodes-manager
+ ACMECONF=/etc/nginx/snippets/my-nodes-manager-acme.conf
+fi
 valid_rel(){ [[ "$1" != /* && ! "$1" =~ (^|/)\.\.(/|$) && "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != "." ]]; }
 pubip(){ curl -4fsS --max-time 8 https://api.ipify.org 2>/dev/null || true; }
 . /etc/os-release
 [[ "$ID" == ubuntu || "$ID" == debian ]] || fail "仅支持 Ubuntu/Debian。"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y apache2 libapache2-mod-php php-cli php-mbstring php-xml python3 python3-venv git curl ca-certificates openssl certbot
+if [[ "$WEB" == 1 ]]; then
+ apt-get install -y apache2 libapache2-mod-php php-cli php-mbstring php-xml python3 python3-venv git curl ca-certificates openssl certbot
+ a2enmod alias rewrite ssl >/dev/null
+ systemctl enable --now apache2
+else
+ apt-get install -y nginx php-fpm php-cli php-mbstring php-xml python3 python3-venv git curl ca-certificates openssl certbot
+ systemctl enable --now nginx
+ systemctl enable --now "$(find /run/php -maxdepth 1 -name 'php*-fpm.sock' -printf '%f\\n' | sort -V | tail -n1 | sed 's/\\.sock$//')"
+fi
 php -r 'exit(version_compare(PHP_VERSION,"8.1.0",">=")?0:1);' || fail "需要 PHP 8.1+。"
-a2enmod alias rewrite ssl >/dev/null
-systemctl enable --now apache2
 echo "访问方式：1=域名 HTTPS，2=公网 IP + HTTP"
 read -r -p "请选择 [1]: " MODE
 [[ -n "$MODE" ]] || MODE=1
@@ -32,8 +60,20 @@ read -r -p "Web 端口 [6661]: " PORT
 [[ "$PORT" =~ ^[0-9]+$ ]] && ((PORT>0 && PORT<65536)) || fail "端口无效。"
 [[ "$PORT" != 80 && "$PORT" != 443 ]] || fail "请使用独立端口。"
 ss -H -ltn | awk '{print $4}' | grep -Eq "(:|\\])$PORT$" && fail "TCP $PORT 已被占用。"
-read -r -p "网站根目录 [/var/www/html]: " WEBROOT
-[[ -n "$WEBROOT" ]] || WEBROOT=/var/www/html
+AUTO_ROOT=""
+if [[ "$WEB" == 1 ]]; then
+ AUTO_ROOT=$(grep -RhsE '^[[:space:]]*DocumentRoot[[:space:]]+' /etc/apache2/sites-enabled 2>/dev/null | head -n1 | awk '{gsub(/["\\047]/,"",$2); print $2}')
+else
+ AUTO_ROOT=$(nginx -T 2>/dev/null | awk '
+  /^[[:space:]]*server[[:space:]]*\\{/ {inside=1}
+  inside && /^[[:space:]]*root[[:space:]]+/ {gsub(/[";]/,"",$2); print $2; exit}
+  inside && /^[[:space:]]*\\}/ {inside=0}
+ ')
+fi
+[[ -n "$AUTO_ROOT" && -d "$AUTO_ROOT" ]] || AUTO_ROOT=/var/www/html
+echo "自动识别的网站根目录：$AUTO_ROOT"
+read -r -p "网站根目录 [$AUTO_ROOT]: " WEBROOT
+[[ -n "$WEBROOT" ]] || WEBROOT=$AUTO_ROOT
 WEBROOT=$(realpath -m "$WEBROOT"); [[ -d "$WEBROOT" ]] || fail "网站根目录不存在。"
 read -r -p "节点相对目录 [nodes]: " NODEDIR; [[ -n "$NODEDIR" ]] || NODEDIR=nodes
 read -r -p "节点文件名 [nodes]: " NODEFILE; [[ -n "$NODEFILE" ]] || NODEFILE=nodes
@@ -109,6 +149,8 @@ EOF
    CERTINFO="新申请 Let's Encrypt 证书"
   fi
  fi
+ if [[ "$WEB" == 1 ]]; then
+ if [[ "$WEB" == 1 ]]; then
  cat > "$SITE" <<EOF
 Listen $PORT
 <VirtualHost *:$PORT>
@@ -145,7 +187,26 @@ Listen $PORT
  RewriteRule ^ https://$DOMAIN:$PORT%{REQUEST_URI} [R=301,L,NE]
 </VirtualHost>
 EOF
+
+ else
+ cat > "$SITE" <<EOF
+server {
+ listen $PORT ssl;
+ server_name $DOMAIN;
+ root "$WEBROOT";
+ index index.php;
+ ssl_certificate "$CERT";
+ ssl_certificate_key "$KEY";
+ location = / { rewrite ^ /_$INTERNAL/ last; }
+ location /_$INTERNAL/ { alias "$PUB/"; index index.php; }
+ location = /api.php { alias "$PUB/api.php"; include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php-fpm.sock; }
+ location ~ \.php$ { return 404; }
+ location / { try_files \$uri =404; }
+ location ~* /\. { deny all; }
+}
+EOF
  URL=https://$DOMAIN:$PORT/
+ fi
 else
  cat > "$SITE" <<EOF
 Listen $PORT
@@ -169,16 +230,40 @@ Listen $PORT
  CustomLog \${APACHE_LOG_DIR}/my-nodes-manager-access.log combined
 </VirtualHost>
 EOF
+
+ else
+ cat > "$SITE" <<EOF
+server {
+ listen $PORT;
+ server_name _;
+ root "$WEBROOT";
+ index index.php;
+ location = / { rewrite ^ /_$INTERNAL/ last; }
+ location /_$INTERNAL/ { alias "$PUB/"; index index.php; }
+ location = /api.php { alias "$PUB/api.php"; include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php-fpm.sock; }
+ location ~ \.php$ { return 404; }
+ location / { try_files \$uri =404; }
+ location ~* /\. { deny all; }
+}
+EOF
  URL=http://$IP:$PORT/
+ fi
 fi
-a2ensite my-nodes-manager >/dev/null
-apache2ctl configtest || fail "Apache 配置检查失败。"
-systemctl reload apache2
+if [[ "$WEB" == 1 ]]; then
+ a2ensite my-nodes-manager >/dev/null
+ apache2ctl configtest || fail "Apache 配置检查失败。"
+ systemctl reload apache2
+else
+ ln -sfn "$SITE" /etc/nginx/sites-enabled/my-nodes-manager
+ nginx -t || fail "Nginx 配置检查失败。"
+ systemctl reload nginx
+fi
 if [[ "$MODE" == 1 ]]; then systemctl enable --now certbot.timer >/dev/null 2>&1 || true; fi
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then ufw allow "$PORT/tcp" >/dev/null; [[ "$MODE" != 1 ]] || ufw allow 80/tcp >/dev/null; fi
 echo "安装完成：$URL"
 echo "节点订阅路径：/$NODEDIR/$NODEFILE"
 echo "证书处理：\${CERTINFO:-IP 模式不使用证书}"
+echo "Web 服务：$([[ "$WEB" == 1 ]] && echo Apache || echo Nginx)"
 echo "程序目录：$CODE"
 echo "配置文件：$CFG"
 echo "请在云安全组放行 TCP $PORT；域名模式还需 TCP 80。"
