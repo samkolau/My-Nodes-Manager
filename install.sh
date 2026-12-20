@@ -124,6 +124,18 @@ if [[ "$MODE" == 1 ]]; then
    [[ "$(openssl x509 -in "$CERT" -pubkey -noout | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum)" == "$(openssl pkey -in "$KEY" -pubout -outform DER 2>/dev/null | sha256sum)" ]] || fail "证书与私钥不匹配。"
    CERTINFO="复用用户指定证书"
   else
+   if [[ "$WEB" == 2 ]]; then
+    systemctl stop nginx
+    if ! certbot certonly --standalone -d "$DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email; then
+     systemctl start nginx
+     fail "证书申请失败：检查 DNS 和云安全组 TCP 80。"
+    fi
+    systemctl start nginx
+    install -d /etc/letsencrypt/renewal-hooks/pre /etc/letsencrypt/renewal-hooks/post
+    printf '#!/bin/sh\\nsystemctl stop nginx\\n' > /etc/letsencrypt/renewal-hooks/pre/stop-nginx
+    printf '#!/bin/sh\\nsystemctl start nginx\\n' > /etc/letsencrypt/renewal-hooks/post/start-nginx
+    chmod 0755 /etc/letsencrypt/renewal-hooks/pre/stop-nginx /etc/letsencrypt/renewal-hooks/post/start-nginx
+   else
    ACMEWEBROOT=/var/lib/my-nodes-manager-acme
    ALIASLINE=$(grep -RhsE '^[[:space:]]*Alias[[:space:]]+/.well-known/acme-challenge/' /etc/apache2/conf-enabled /etc/apache2/sites-enabled 2>/dev/null | head -n1 || true)
    if [[ -n "$ALIASLINE" ]]; then
@@ -147,9 +159,9 @@ EOF
    for d in /etc/letsencrypt/live/*; do if [[ -r "$d/fullchain.pem" ]] && openssl x509 -in "$d/fullchain.pem" -noout -checkhost "$DOMAIN" >/dev/null 2>&1; then CERT="$d/fullchain.pem"; KEY="$d/privkey.pem"; break; fi; done
    [[ -n "$CERT" && -r "$KEY" ]] || fail "证书申请后无法定位证书文件。"
    CERTINFO="新申请 Let's Encrypt 证书"
+   fi
   fi
  fi
- if [[ "$WEB" == 1 ]]; then
  if [[ "$WEB" == 1 ]]; then
  cat > "$SITE" <<EOF
 Listen $PORT
@@ -197,9 +209,19 @@ server {
  index index.php;
  ssl_certificate "$CERT";
  ssl_certificate_key "$KEY";
- location = / { rewrite ^ /_$INTERNAL/ last; }
- location /_$INTERNAL/ { alias "$PUB/"; index index.php; }
- location = /api.php { alias "$PUB/api.php"; include snippets/fastcgi-php.conf; fastcgi_pass unix:/run/php/php-fpm.sock; }
+ location = / { rewrite ^ /_$INTERNAL/index.php last; }
+ location ~ ^/_$INTERNAL/(.+\.php)$ {
+  alias "$PUB/\$1";
+  include fastcgi_params;
+  fastcgi_param SCRIPT_FILENAME \$request_filename;
+  fastcgi_pass unix:$FPM_SOCK;
+ }
+ location /_$INTERNAL/ { alias "$PUB/"; }
+ location = /api.php {
+  include fastcgi_params;
+  fastcgi_param SCRIPT_FILENAME "$PUB/api.php";
+  fastcgi_pass unix:$FPM_SOCK;
+ }
  location ~ \.php$ { return 404; }
  location / { try_files \$uri =404; }
  location ~* /\. { deny all; }
