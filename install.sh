@@ -47,9 +47,8 @@ install -m 0644 "$(dirname "$0")/index.php" "$APP_DIR/index.php"\ninstall -m 064
 cp -a "$(dirname "$0")/app" "$CODE_DIR/"
 cp -a "$(dirname "$0")/python" "$CODE_DIR/"
 chown -R root:root "$CODE_DIR"
-find "$CODE_DIR" -type d -exec chmod 0755 {} +
-find "$CODE_DIR" -type f -exec chmod 0644 {} +
-install -m 0644 "$(dirname "$0")/requirements.txt" "$APP_DIR/requirements.txt"
+find "$CODE_DIR/app" "$CODE_DIR/python" -type d -exec chmod 0755 {} +
+find "$CODE_DIR/app" "$CODE_DIR/python" -type f -exec chmod 0644 {} +
 printf 'proxies: []\n' > "$NODE_PATH"
 
 HASH="$(php -r 'echo password_hash($argv[1], PASSWORD_DEFAULT);' "$ADMIN_PASS")"
