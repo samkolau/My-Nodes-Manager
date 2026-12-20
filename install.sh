@@ -36,7 +36,7 @@ APP_DIR="$WEB_ROOT/$APP_WEB_DIR"
 WEB_USER="www-data"
 id www-data >/dev/null 2>&1 || WEB_USER="apache"
 NODE_PATH="$WEB_ROOT/$NODE_DIR/$NODE_FILE"
-mkdir -p "$APP_DIR" "$CODE_DIR" "$WEB_ROOT/$NODE_DIR" "$CONFIG_DIR" "$(dirname "$NODE_PATH")"
+mkdir -p "$APP_DIR" "$CODE_DIR" "$WEB_ROOT/$NODE_DIR" "$CONFIG_DIR" "$(dirname "$NODE_PATH")" /var/backups/my-nodes-manager
 [[ ! -e "$NODE_PATH" ]] || { echo "目标节点文件已存在，安装中止以免覆盖：$NODE_PATH"; exit 1; }
 
 echo "正在安装 Python 依赖..."
@@ -74,7 +74,7 @@ with open("/etc/my-nodes-manager/config.json", "w") as f:
     f.write("\n")
 PY
 chown -R "$WEB_USER":"$WEB_USER" "$APP_DIR" "$WEB_ROOT/$NODE_DIR"
-chown root:"$WEB_USER" "$CONFIG_FILE"
+chown root:"$WEB_USER" "$CONFIG_DIR" "$CONFIG_FILE"\nchown root:"$WEB_USER" /var/backups/my-nodes-manager\nchmod 0750 /var/backups/my-nodes-manager
 chmod 0750 "$CONFIG_DIR"
 chmod 0640 "$CONFIG_FILE"
 chmod 0660 "$NODE_PATH"
