@@ -15,7 +15,25 @@ sudo apt update
 sudo apt install -y git apache2 php php-cli php-fpm php-mbstring python3 python3-venv
 ```
 
-Nginx 用户请自行安装并配置 PHP-FPM，不需要同时安装 Apache。
+Nginx 用户请自行安装并配置 PHP-FPM，不需要同时安装 Apache。示例站点配置（将域名、根目录和 PHP-FPM socket 按实际环境调整）：
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name example.com;
+    root /var/www/html;
+    index index.php;
+
+    autoindex off;
+    location ~ \\.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/php-fpm.sock;
+    }
+}
+```
+
+Apache 请确保管理目录允许 PHP 执行，并关闭目录索引（例如在对应目录配置 `Options -Indexes`）。
 
 ## 安装
 
