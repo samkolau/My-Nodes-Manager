@@ -112,7 +112,13 @@ EOF
 Listen $PORT
 <VirtualHost *:$PORT>
  ServerName $DOMAIN
+ DocumentRoot "$WEBROOT"
  SSLEngine on
+ <Directory "$WEBROOT/">
+  Options -Indexes
+  AllowOverride None
+  Require all granted
+ </Directory>
  SSLCertificateFile "$CERT"
  SSLCertificateKeyFile "$KEY"
  Alias /_$INTERNAL/ "$PUB/"
@@ -167,6 +173,7 @@ fi
 a2ensite my-nodes-manager >/dev/null
 apache2ctl configtest || fail "Apache 配置检查失败。"
 systemctl reload apache2
+if [[ "$MODE" == 1 ]]; then systemctl enable --now certbot.timer >/dev/null 2>&1 || true; fi
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then ufw allow "$PORT/tcp" >/dev/null; [[ "$MODE" != 1 ]] || ufw allow 80/tcp >/dev/null; fi
 echo "安装完成：$URL"
 echo "节点订阅路径：/$NODEDIR/$NODEFILE"
