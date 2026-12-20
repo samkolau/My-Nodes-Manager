@@ -234,6 +234,7 @@ EOF
  URL=https://$DOMAIN:$PORT/
  fi
 else
+ if [[ "$WEB" == 1 ]]; then
  cat > "$SITE" <<EOF
 Listen $PORT
 <VirtualHost *:$PORT>
@@ -256,7 +257,7 @@ Listen $PORT
  CustomLog \${APACHE_LOG_DIR}/my-nodes-manager-access.log combined
 </VirtualHost>
 EOF
-
+ URL=http://$IP:$PORT/
  else
  cat > "$SITE" <<EOF
 server {
