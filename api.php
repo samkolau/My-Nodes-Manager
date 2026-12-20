@@ -129,7 +129,8 @@ try {
     if ($action === 'add') {
         $node = $body['node'] ?? [];
         if (!is_array($node)) json_response(['ok'=>false,'error'=>'节点数据格式无效'], 400);
-        $node = validate_node($node);
+        try { $node = validate_node($node); }
+        catch (InvalidArgumentException $e) { json_response(['ok'=>false,'error'=>$e->getMessage()], 400); }
         [$nodes, $added, $duplicates] = dedupe_append($nodes, [$node]);
         if ($added) save_nodes($nodes);
         json_response(['ok'=>true, 'added'=>$added, 'duplicates'=>$duplicates, 'count'=>count($nodes)]);
