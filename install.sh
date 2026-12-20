@@ -267,9 +267,9 @@ server {
  index index.php;
  location = / { rewrite ^ /_$INTERNAL/index.php last; }
  location ~ ^/_$INTERNAL/(.+\\.php)$ {
-  alias "$PUB/\\$1";
+  alias "$PUB/\$1";
   include fastcgi_params;
-  fastcgi_param SCRIPT_FILENAME \\$request_filename;
+  fastcgi_param SCRIPT_FILENAME \$request_filename;
   fastcgi_pass unix:$FPM_SOCK;
  }
  location /_$INTERNAL/ { alias "$PUB/"; }
