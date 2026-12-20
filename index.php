@@ -40,7 +40,7 @@ if ($loggedIn && empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_by
 :root{color-scheme:dark;--bg:#0b1220;--panel:#121c2d;--line:#26364e;--muted:#9aabc2;--accent:#5ca9ff;--good:#45c58a;--bad:#ff7070}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8eef7;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 .wrap{max-width:1120px;margin:32px auto;padding:0 18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0}
-h1,h2{margin:0 0 14px}h1{font-size:25px}.muted{color:var(--muted)}input,textarea,button{font:inherit}input,textarea{width:100%;background:#0b1423;color:#e8eef7;border:1px solid var(--line);border-radius:8px;padding:10px;margin:5px 0 12px}textarea{min-height:130px;font-family:ui-monospace,monospace}
+h1,h2{margin:0 0 14px}h1{font-size:25px}.muted{color:var(--muted)}input,textarea,button,select{font:inherit}input,textarea,select{width:100%;background:#0b1423;color:#e8eef7;border:1px solid var(--line);border-radius:8px;padding:10px;margin:5px 0 12px}textarea{min-height:130px;font-family:ui-monospace,monospace}.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.field-grid .full{grid-column:1/-1}.checkline{display:flex;align-items:center;gap:8px;margin:5px 0 12px}.checkline input{width:auto;margin:0}.manual-fields{border-top:1px solid var(--line);padding-top:12px;margin-top:8px}.hint{font-size:13px;color:var(--muted)}@media(max-width:650px){.field-grid{grid-template-columns:1fr}.field-grid .full{grid-column:auto}}
 button,.btn{background:#1c6fc0;color:white;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;text-decoration:none;display:inline-block}button.secondary{background:#34445b}button.danger{background:#9b343c}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.stats{display:flex;gap:12px}.stat{background:#0b1423;padding:12px;border-radius:9px;flex:1}.stat b{font-size:24px;display:block}.node{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.node:last-child{border:0}.node-check,.select-all input{width:auto;margin:0;accent-color:var(--accent)}.bulkbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:4px 0 12px}.select-all{display:flex;gap:7px;align-items:center}.bulkbar button:disabled{opacity:.4;cursor:not-allowed}.tag{font-size:12px;color:#a9d4ff;background:#183451;padding:3px 8px;border-radius:20px}.hidden{display:none}.notice{padding:10px;border-radius:8px;background:#173b32;color:#a8f0cf;margin:10px 0}.error{background:#48252a;color:#ffc2c2}.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.login{max-width:420px;margin:10vh auto}.actions{display:flex;gap:7px}.actions button{padding:6px 10px}
 @media(max-width:650px){.node{grid-template-columns:24px minmax(0,1fr)}.node>.tag,.node>.actions{grid-column:2}.stats{flex-direction:column}.top{align-items:flex-start;flex-direction:column}}
 </style></head><body><main class="wrap">
@@ -53,7 +53,57 @@ button,.btn{background:#1c6fc0;color:white;border:0;border-radius:8px;padding:9p
 <section class="panel"><div class="stats"><div class="stat"><b id="count">—</b><span class="muted">节点总数</span></div><div class="stat"><b id="urlState">—</b><span class="muted">下载状态</span></div></div><p class="muted">固定订阅地址：<code id="downloadUrl">加载中…</code> <button class="secondary" onclick="copyUrl()">复制</button></p></section>
 <section class="panel"><h2>节点列表</h2><input id="search" placeholder="搜索名称、服务器或协议" oninput="render()"><div class="bulkbar"><label class="select-all"><input id="selectVisible" type="checkbox" onchange="selectVisibleNodes(this.checked)"> 全选当前筛选结果</label><span class="muted" id="selectedCount">已选择 0 个</span><button id="bulkDeleteBtn" class="danger" onclick="deleteSelected()" disabled>删除所选</button><button id="clearAllBtn" class="danger" onclick="clearAllNodes()" disabled>一键删除全部</button></div><div id="nodes"></div></section>
 <section class="panel"><h2>导入节点（默认追加并自动去重）</h2><p class="muted">支持 Clash YAML 或分享链接，一行一个。导入不会覆盖现有节点。</p><textarea id="importText" placeholder="粘贴 Clash YAML 或 vless://、vmess://、trojan://、ss://、hysteria2://、tuic:// 链接"></textarea><div class="row"><button onclick="doImport('import_links')">按分享链接导入</button><button class="secondary" onclick="doImport('import_yaml')">按 Clash YAML 导入</button></div></section>
-<section class="panel"><h2>手动添加节点</h2><p class="muted">粘贴单个节点对象 JSON，例如 {"name":"node","type":"vless","server":"example.com","port":443,"uuid":"..."}。</p><textarea id="nodeJson" placeholder='{"name":"节点名称","type":"vless","server":"example.com","port":443,"uuid":"..."}'></textarea><button onclick="addNode()">添加节点</button></section>
+<section class="panel">
+<h2>手动创建节点</h2>
+<p class="muted">选择协议后填写对应参数。创建后追加到现有节点列表，并自动去重，不会覆盖已有节点。</p>
+<div class="field-grid">
+<label>协议类型<select id="manualType" onchange="updateManualFields()"><option value="vless">VLESS</option><option value="vmess">VMess</option><option value="trojan">Trojan</option><option value="ss">Shadowsocks</option><option value="hysteria2">Hysteria2</option><option value="anytls">AnyTLS</option><option value="tuic">TUIC</option></select></label>
+<label>节点名称<input id="manualName" placeholder="例如 日本东京-01"></label>
+<label>服务器 IP / 域名<input id="manualServer" placeholder="例如 1.2.3.4 或 example.com"></label>
+<label>端口<input id="manualPort" type="number" min="1" max="65535" value="443"></label>
+</div>
+<div class="manual-fields" data-proto="vless"><h3>VLESS 参数</h3><div class="field-grid">
+<label>UUID<input id="vlessUuid" placeholder="UUID"></label><label>传输方式<select id="vlessNetwork"><option value="tcp">TCP / RAW</option><option value="ws">WebSocket</option><option value="grpc">gRPC</option></select></label>
+<label>安全类型<select id="vlessSecurity"><option value="none">不启用 TLS</option><option value="tls">TLS</option><option value="reality">Reality</option></select></label><label>SNI / Server Name<input id="vlessSni"></label>
+<label>Flow<input id="vlessFlow" placeholder="例如 xtls-rprx-vision"></label><label>客户端指纹<input id="vlessFp" placeholder="例如 chrome"></label>
+<label>Reality Public Key<input id="vlessPublicKey"></label><label>Reality Short ID<input id="vlessShortId"></label>
+<label>WS Path<input id="vlessWsPath" value="/"></label><label>WS Host<input id="vlessWsHost"></label><label>gRPC Service Name<input id="vlessGrpcService"></label>
+<label class="checkline"><input id="vlessSkipVerify" type="checkbox">跳过证书验证</label>
+</div></div>
+<div class="manual-fields hidden" data-proto="vmess"><h3>VMess 参数</h3><div class="field-grid">
+<label>UUID<input id="vmessUuid"></label><label>AlterID<input id="vmessAlterId" type="number" min="0" value="0"></label>
+<label>加密方式<select id="vmessCipher"><option>auto</option><option>aes-128-gcm</option><option>chacha20-poly1305</option><option>none</option></select></label>
+<label>传输方式<select id="vmessNetwork"><option value="tcp">TCP / RAW</option><option value="ws">WebSocket</option><option value="grpc">gRPC</option></select></label>
+<label>SNI<input id="vmessSni"></label><label class="checkline"><input id="vmessTls" type="checkbox">启用 TLS</label>
+<label>WS Path<input id="vmessWsPath" value="/"></label><label>WS Host<input id="vmessWsHost"></label><label>gRPC Service Name<input id="vmessGrpcService"></label>
+</div></div>
+<div class="manual-fields hidden" data-proto="trojan"><h3>Trojan 参数</h3><div class="field-grid">
+<label>密码<input id="trojanPassword" type="password"></label><label>SNI<input id="trojanSni" placeholder="默认使用服务器地址"></label>
+<label>传输方式<select id="trojanNetwork"><option value="tcp">TCP</option><option value="ws">WebSocket</option></select></label><label>WS Path<input id="trojanWsPath" value="/"></label>
+<label class="checkline"><input id="trojanSkipVerify" type="checkbox">跳过证书验证</label>
+</div></div>
+<div class="manual-fields hidden" data-proto="ss"><h3>Shadowsocks 参数</h3><div class="field-grid">
+<label>加密方式<select id="ssCipher"><option value="2022-blake3-aes-128-gcm">2022-blake3-aes-128-gcm</option><option value="2022-blake3-aes-256-gcm">2022-blake3-aes-256-gcm</option><option value="chacha20-ietf-poly1305">chacha20-ietf-poly1305</option><option value="aes-128-gcm">aes-128-gcm</option><option value="aes-256-gcm">aes-256-gcm</option><option value="aes-128-ctr">aes-128-ctr</option><option value="aes-256-ctr">aes-256-ctr</option></select></label><label>密码<input id="ssPassword" type="password"></label>
+</div></div>
+<div class="manual-fields hidden" data-proto="hysteria2"><h3>Hysteria2 参数</h3><div class="field-grid">
+<label>密码<input id="hy2Password" type="password"></label><label>SNI<input id="hy2Sni" placeholder="默认使用服务器地址"></label>
+<label>混淆方式<select id="hy2Obfs"><option value="">无</option><option value="salamander">Salamander</option></select></label><label>混淆密码<input id="hy2ObfsPassword" type="password"></label>
+<label class="checkline"><input id="hy2SkipVerify" type="checkbox">跳过证书验证</label>
+</div></div>
+<div class="manual-fields hidden" data-proto="anytls"><h3>AnyTLS 参数</h3><div class="field-grid">
+<label>密码<input id="anytlsPassword" type="password"></label><label>SNI<input id="anytlsSni" placeholder="默认使用服务器地址"></label>
+<label>ALPN<input id="anytlsAlpn" placeholder="例如 h2,http/1.1"></label><label class="checkline"><input id="anytlsSkipVerify" type="checkbox">跳过证书验证</label>
+</div></div>
+<div class="manual-fields hidden" data-proto="tuic"><h3>TUIC 参数</h3><div class="field-grid">
+<label>UUID<input id="tuicUuid"></label><label>密码<input id="tuicPassword" type="password"></label>
+<label>SNI<input id="tuicSni" placeholder="默认使用服务器地址"></label>
+<label>拥塞控制<select id="tuicCongestion"><option value="bbr">BBR</option><option value="cubic">Cubic</option><option value="new_reno">New Reno</option></select></label>
+<label>UDP 中继模式<select id="tuicRelay"><option value="native">Native</option><option value="quic">QUIC</option></select></label>
+<label class="checkline"><input id="tuicSkipVerify" type="checkbox">跳过证书验证</label>
+</div></div>
+<p class="hint">节点将按 Clash Meta / Mihomo 格式保存；高级参数可在添加后通过编辑节点 JSON 调整。</p>
+<button onclick="addNode()">创建并添加节点</button>
+</section>
 <section class="panel"><h2>下载文件设置</h2><p class="muted">节点文件必须位于网站根目录内，路径变更后 Padavan 中的订阅 URL 也需要同步修改。</p><div class="row"><label>相对目录<input id="nodeDir"></label><label>文件名<input id="nodeFile"></label></div><button class="secondary" onclick="saveSettings()">迁移节点文件路径</button></section>
 <?php endif; ?>
 </main>
