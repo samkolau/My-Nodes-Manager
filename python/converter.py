@@ -46,12 +46,16 @@ def parse_link(raw):
             raise ValueError("Reality 链接缺少 pbk，无法转换")
         return node
     if scheme == "vmess":
-        data = json.loads(decode_b64(u.netloc or u.path))
+        # Base64 VMess payload may contain "/" which urlsplit places in path.
+        payload = (u.netloc + u.path).split("#", 1)[0]
+        data = json.loads(decode_b64(payload))
         node = {"name": data.get("ps") or "VMess", "type": "vmess",
                 "server": data["add"], "port": int(data["port"]), "uuid": data["id"],
                 "alterId": int(data.get("aid", 0)), "cipher": data.get("scy") or "auto",
                 "tls": bool(data.get("tls"))}
         net = data.get("net", "tcp")
+        if net == "raw":
+            net = "tcp"
         if net != "tcp":
             node["network"] = net
             if net == "ws":
