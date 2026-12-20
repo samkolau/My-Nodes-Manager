@@ -18,6 +18,34 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(node["name"], "biaolongxia-台湾")
         self.assertEqual(node["port"], 32235)
 
+    def test_vmess_raw_transport_maps_to_tcp(self):
+        import base64
+        import json
+        payload = {
+            "ps": "vmess-raw",
+            "add": "vmess.example.com",
+            "port": "443",
+            "id": "00000000-0000-0000-0000-000000000000",
+            "aid": "0",
+            "scy": "auto",
+            "net": "raw",
+            "tls": "tls",
+        }
+        link = "vmess://" + base64.b64encode(json.dumps(payload).encode()).decode()
+        node = converter.parse_link(link)
+        self.assertEqual(node["type"], "vmess")
+        self.assertNotIn("network", node)
+        self.assertTrue(node["tls"])
+
+    def test_vmess_base64_payload_with_slash(self):
+        link = "vmess://eyJ2IjoiMiIsInBzIjoiTVnpqazmnaXopb/kuprliqjmgIEiLCJhZGQiOiIxMDYuMTIuMTM2LjI4IiwicG9ydCI6IjYzNjYwIiwiaWQiOiJiM2FhZjYyZC1kODFiLTQyNmUtYTk5NC1mMmUyMGU1MzQwZDIiLCJ0eXBlIjoibm9uZSIsIm5ldCI6InRjcCIsInNlY3VyaXR5IjoiYXV0byJ9"
+        node = converter.parse_link(link)
+        self.assertEqual(node["server"], "106.12.136.28")
+        self.assertEqual(node["port"], 63660)
+        self.assertEqual(node["uuid"], "b3aaf62d-d81b-426e-a994-f2e20e5340d2")
+        self.assertEqual(node["type"], "vmess")
+        self.assertNotIn("network", node)
+
     def test_yaml_validation(self):
         data = converter.yaml.safe_load("proxies:\n  - name: test\n    type: vless\n    server: example.com\n    port: 443\n")
         self.assertEqual(data["proxies"][0]["name"], "test")
