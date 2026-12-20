@@ -72,7 +72,7 @@ CERT=""; KEY=""; CERTINFO=""
 if [[ "$MODE" == 1 ]]; then
  for d in /etc/letsencrypt/live/*; do
   [[ -r "$d/fullchain.pem" && -r "$d/privkey.pem" ]] || continue
-  if openssl x509 -in "$d/fullchain.pem" -noout -checkhost "$DOMAIN" >/dev/null 2>&1 && openssl x509 -in "$d/fullchain.pem" -noout -checkend 86400 >/dev/null 2>&1 && [[ "$(openssl x509 -in "$d/fullchain.pem" -noout -modulus | openssl sha256)" == "$(openssl rsa -in "$d/privkey.pem" -noout -modulus 2>/dev/null | openssl sha256)" ]]; then CERT="$d/fullchain.pem"; KEY="$d/privkey.pem"; CERTINFO="复用 $d"; break; fi
+  if openssl x509 -in "$d/fullchain.pem" -noout -checkhost "$DOMAIN" >/dev/null 2>&1 && openssl x509 -in "$d/fullchain.pem" -noout -checkend 86400 >/dev/null 2>&1 && [[ "$(openssl x509 -in "$d/fullchain.pem" -pubkey -noout | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum)" == "$(openssl pkey -in "$d/privkey.pem" -pubout -outform DER 2>/dev/null | sha256sum)" ]]; then CERT="$d/fullchain.pem"; KEY="$d/privkey.pem"; CERTINFO="复用 $d"; break; fi
  done
  if [[ -z "$CERT" ]]; then
   read -r -p "已有自定义证书 fullchain 路径（没有则回车自动申请）: " CERT
@@ -80,7 +80,8 @@ if [[ "$MODE" == 1 ]]; then
    read -r -p "对应私钥路径: " KEY
    [[ -r "$CERT" && -r "$KEY" ]] || fail "证书或私钥不可读。"
    openssl x509 -in "$CERT" -noout -checkhost "$DOMAIN" >/dev/null 2>&1 || fail "证书不包含当前域名。"
-   [[ "$(openssl x509 -in "$CERT" -noout -modulus | openssl sha256)" == "$(openssl rsa -in "$KEY" -noout -modulus 2>/dev/null | openssl sha256)" ]] || fail "证书与私钥不匹配。"
+   openssl x509 -in "$CERT" -noout -checkend 86400 >/dev/null 2>&1 || fail "现有证书已过期或即将过期。"
+   [[ "$(openssl x509 -in "$CERT" -pubkey -noout | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum)" == "$(openssl pkey -in "$KEY" -pubout -outform DER 2>/dev/null | sha256sum)" ]] || fail "证书与私钥不匹配。"
    CERTINFO="复用用户指定证书"
   else
    ACMEWEBROOT=/var/lib/my-nodes-manager-acme
